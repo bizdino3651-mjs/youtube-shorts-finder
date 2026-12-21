@@ -59,7 +59,7 @@ def profiles(revision):
 
 
 @st.cache_resource
-def database():
+def database(schema_version):
     return Store(Path.home() / ".shortpa" / "demo.sqlite3")
 
 
@@ -87,7 +87,7 @@ view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
-service = Service(database(), session, admin, bool(api_key), search)
+service = Service(database(schema_version=2), session, admin, bool(api_key), search)
 rows, preview, latest, timeline = catalog(tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                                      for p in shortdata.files_for(CSV) if p.exists()))
 try:
@@ -103,6 +103,8 @@ shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
 model["channel_charts"] = {c: channels[c] for c in shown_channels if c and c in channels}
 model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in timeline}
 model["open_admin"] = st.query_params.get("admin") == "1"
+model["manage_members"] = model["open_admin"] and st.query_params.get("manage") == "1"
+model["open_register"] = st.query_params.get("join") == "1"
 model["open_analysis"] = st.query_params.get("analysis") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
 if service.handle(event, rows):

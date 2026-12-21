@@ -219,7 +219,7 @@ const finderViews = (() => {
   const field=(k,title,items)=>`<label>${title}<select name="${k}" onchange="finderViews.draft('${k}',+this.value)">${opts(k,items)}</select></label>`;
   function draft(k,v){s[k]=v;s.searched=false;}
   const empty=(title,desc,action='',label='')=>`<div class="fd-pane fd-empty"><i>${icon(2)}</i><h3>${title}</h3><p>${desc}</p>${action?`<button class="fd-submit" onclick="${action}">${label}</button>`:''}</div>`;
-  const gate=()=>empty('회원 전용 기능','가입 승인과 이용권 확인 후 이용할 수 있어요.','requireMember()',model.user?'이용 상태 확인':'로그인 또는 회원가입');
+  const gate=()=>empty('회원 전용 기능',model.user?'내 계정에서 이용권 상태를 확인해 주세요.':'가입하면 즉시 7일간 무료로 이용할 수 있어요.','requireMember()',model.user?'이용 상태 확인':'로그인 또는 회원가입');
   const more=n=>n>s.limit?`<button class="fd-secondary fd-more" onclick="finderViews.more()">${Math.min(12,n-s.limit)}개 더 보기 ${draw('M6 9l6 6 6-6')}</button>`:'';
   const heading=(label,n,action='')=>`<div class="fd-row fd-results"><h2>${label} <span>${n.toLocaleString('ko-KR')}개</span></h2>${action}</div>`;
   const delta=n=>n==null?'미집계':(n>0?'+':n<0?'−':'')+num(Math.abs(n))+'회';

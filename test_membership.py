@@ -21,7 +21,7 @@ class MembershipTests(unittest.TestCase):
         self.path = Path(temp.name) / "private" / "members.db"
         self.db = Store(self.path)
         self.pw = secrets.token_urlsafe(24)
-        self.a = self.db.register("  테스터_ABC  ", self.pw)
+        self.a = self.db.register("  테스터_ABC  ", self.pw, trial=False)
 
     def activate(self, name):
         self.db.set_state(name, "approved")
@@ -31,7 +31,7 @@ class MembershipTests(unittest.TestCase):
         self.assertEqual(self.a, "테스터_abc")
         self.assertEqual(self.db.login("테스터_Abc", self.pw), self.a)
         self.assertEqual(self.db.users(), [
-            dict(name=self.a, state="pending", expires=0, active=False)])
+            dict(name=self.a, state="pending", expires=0, active=False, plan="")])
         for name in (self.a, "관리자", "ADMIN", "ab", "o'brien", "a" * 25, ""):
             with self.assertRaises(ValueError):
                 self.db.register(name, self.pw)
@@ -131,6 +131,143 @@ class MembershipTests(unittest.TestCase):
         with patch("membership.time.time", return_value=expiry):
             with self.assertRaises(ValueError):
                 self.db.favorites(self.a)
+
+    def test_trial_once_at_signup(self):
+        start = when("2028-02-24 23:59:59")
+        end = when("2028-03-02 23:59:59")
+        with patch("membership.time.time", return_value=start):
+            name = self.db.register("First", self.pw)
+            status = dict(name=name, state="approved", active=True, plan="week", expires=end)
+            self.assertEqual(self.db.status(name), status)
+            self.assertIn(status, self.db.users())
+            self.assertEqual(self.db.payments(), [])
+            self.assertEqual(self.db.status(self.a)["state"], "pending")
+        with patch("membership.time.time", return_value=end - 1):
+            self.db.login(name, self.pw)
+            self.assertEqual(Store(self.path).status(name), status)
+        with patch("membership.time.time", return_value=end):
+            self.db.login(name, self.pw)
+            with self.assertRaisesRegex(ValueError, "이미 사용"):
+                self.db.register("  FIRST  ", self.pw)
+            self.assertEqual(self.db.status(name), dict(status, active=False))
+        with self.db._db() as db:
+            rows = db.execute("SELECT name,plan,created,previous_state,expires FROM pass_grants")
+            self.assertEqual([tuple(row) for row in rows], [(name, "week", start, "new", end)])
+
+    def test_concurrent_signup_and_manual_extension(self):
+        def attempt(name):
+            try:
+                return self.db.register(name, self.pw)
+            except ValueError:
+                return None
+
+        start = when("2027-01-24 10:00:00")
+        with patch("membership.time.time", return_value=start):
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                results = list(pool.map(attempt, ("join", "Join", " JOIN ")))
+            self.assertCountEqual(results, ["join", None, None])
+            end = start + 7 * 86400
+            self.assertEqual(self.db.status("join")["expires"], end)
+            with self.db._db() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM pass_grants").fetchone()[0], 1)
+            extended = self.db.grant("join", "month", "approved", end)
+            self.assertEqual(extended, when("2027-02-28 10:00:00"))
+
+    def test_failed_trial_record_rolls_back_signup(self):
+        with self.db._db(True) as db:
+            db.execute("CREATE TRIGGER fail_record BEFORE INSERT ON pass_grants "
+                       "BEGIN SELECT RAISE(ABORT, 'ledger error'); END")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "ledger error"):
+            self.db.register("newbie", self.pw)
+        self.assertEqual([user["name"] for user in self.db.users()], [self.a])
+
+    def test_invalid_pass(self):
+        for plan in ("", "unknown", True, None, ["month"]):
+            with self.assertRaises(ValueError):
+                self.db.grant(self.a, plan, "pending", 0)
+        self.assertEqual(self.db.status(self.a)["state"], "pending")
+
+    def test_grant_calendar_and_expired_pass(self):
+        with patch("membership.time.time", return_value=when("2028-01-24 00:01:12")):
+            first = self.db.grant(self.a, "week", "pending", 0)
+            self.assertEqual(first, when("2028-01-31 00:01:12"))
+            self.assertTrue(self.db.status(self.a)["active"])
+            self.assertEqual(self.db.status(self.a)["plan"], "week")
+            second = self.db.grant(self.a, "month", "approved", first)
+            self.assertEqual(second, when("2028-02-29 00:01:12"))
+            third = self.db.grant(self.a, "year", "approved", second)
+            self.assertEqual(third, when("2029-02-28 00:01:12"))
+        with patch("membership.time.time", return_value=third + 17):
+            self.assertFalse(self.db.status(self.a)["active"])
+            self.assertEqual(self.db.grant(self.a, "week", "approved", third), third + 17 + 604800)
+            self.assertEqual(self.db.payments(), [])
+            self.db.confirm(self.db.request_payment(self.a))
+            self.assertEqual(self.db.status(self.a)["plan"], "month")
+
+    def test_lifetime_payment_and_suspension(self):
+        self.db.set_state(self.a, "approved")
+        pid = self.db.request_payment(self.a)
+        with self.assertRaisesRegex(ValueError, "가상 결제"):
+            self.db.grant(self.a, "lifetime", "approved", 0)
+        self.db.reject(pid)
+        self.assertEqual(self.db.grant(self.a, "lifetime", "approved", 0), 0)
+        with self.assertRaises(ValueError):
+            self.db.request_payment(self.a)
+        for kind in ("week", "lifetime"):
+            with self.assertRaises(ValueError):
+                self.db.grant(self.a, kind, "approved", 0)
+        with self.db._db(True) as db:
+            # A legacy pending request must never overwrite lifetime access.
+            pid = db.execute("INSERT INTO payments(name,amount,created) VALUES(?,?,?)",
+                             (self.a, 19900, 1)).lastrowid
+        with self.assertRaises(ValueError):
+            self.db.confirm(pid)
+        with patch("membership.time.time", return_value=when("2100-03-01 12:00:00")):
+            self.assertTrue(Store(self.path).status(self.a)["active"])
+            self.db.set_state(self.a, "suspended")
+            self.assertFalse(self.db.status(self.a)["active"])
+            self.db.set_state(self.a, "approved")
+            self.assertTrue(self.db.status(self.a)["active"])
+            self.assertEqual(self.db.status(self.a)["plan"], "lifetime")
+
+    def test_stale_and_concurrent_grant(self):
+        self.db.set_state(self.a, "suspended")
+        with self.assertRaises(ValueError):
+            self.db.grant(self.a, "week", "suspended", 0)
+        self.db.set_state(self.a, "approved")
+        for state, expiry in (("pending", 0), ("approved", False), ("approved", 1)):
+            with self.assertRaises(ValueError):
+                self.db.grant(self.a, "month", state, expiry)
+
+        def attempt(_):
+            try:
+                return self.db.grant(self.a, "month", "approved", 0)
+            except ValueError:
+                return None
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            outcomes = [t for t in pool.map(attempt, range(6)) if t is not None]
+        self.assertEqual(outcomes, [self.db.status(self.a)["expires"]])
+        with self.db._db() as db:
+            ledger = db.execute("SELECT name,previous_expires,expires FROM pass_grants").fetchall()
+            self.assertEqual([tuple(row) for row in ledger], [(self.a, 0, outcomes[0])])
+
+    def test_existing_database_migration(self):
+        old = self.path.parent / "legacy.db"
+        with sqlite3.connect(old) as conn:
+            conn.execute("CREATE TABLE members(name TEXT PRIMARY KEY,salt BLOB,digest BLOB,"
+                         "rounds INTEGER,state TEXT,expires INTEGER,created INTEGER)")
+            conn.executemany("INSERT INTO members VALUES(?,X'01',X'02',1,?,?,0)",
+                             [("alice", "approved", 5000), ("bob", "pending", 0),
+                              ("carl", "suspended", 5000)])
+        conn.close()
+        with patch("membership.time.time", return_value=1000):
+            store = Store(old)
+            self.assertEqual(store.status("alice")["plan"], "month")
+            self.assertTrue(store.status("alice")["active"])
+            self.assertFalse(store.status("carl")["active"])
+            self.assertEqual(store.status("bob")["plan"], "")
+            store.grant("alice", "week", "approved", 5000)
+            self.assertEqual(Store(old).status("alice")["plan"], "week")
 
 
 if __name__ == "__main__":

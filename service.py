@@ -14,6 +14,7 @@ def _text(v, limit=128):
 
 
 ADMIN_MIN_LENGTH = 12
+PASS_LABELS = {"week": "7일", "month": "1개월", "year": "1년", "lifetime": "평생 무료"}
 
 
 def _admin_key(secret):
@@ -54,9 +55,9 @@ class Service:
         data = dict(nonce=self.s["nonce"], active=active, admin=owner, configured=bool(self.owner),
                     user=member, api=self.api, rows=rows if active else preview, count=len(rows),
                     latest=stamp, feedback=self.s.get("feedback"), saved=[], marks={"k": [], "c": []},
-                    admin_min=ADMIN_MIN_LENGTH)
+                    admin_min=ADMIN_MIN_LENGTH, server_time=int(time.time()))
         if owner:
-            data.update(users=self.db.users(), payments=self.db.payments())
+            data.update(users=self.db.users(preview=True), payments=self.db.payments())
         if member:
             data["payment"] = self.db.payment_for(member["name"])
         if active:
@@ -128,17 +129,26 @@ class Service:
         if op in ("login", "register"):
             if op == "register":
                 if self.s.get("joined", 0) + 30 > now:
-                    raise ValueError("잠시 후 다시 신청해 주세요.")
+                    raise ValueError("잠시 후 다시 가입해 주세요.")
                 user = self.db.register(_text(e.get("name")), _text(e.get("password")))
                 self.s["joined"] = now
             else:
                 user = self.db.login(_text(e.get("name")), _text(e.get("password")))
             self.reset()
             self.s.update(name=user, until=now + 8 * 3600)
-            return "가입 신청을 접수했습니다." if op == "register" else "로그인했습니다."
-        if op in ("state", "confirm", "reject"):
+            return "가입이 완료됐습니다. 지금부터 7일간 무료로 이용할 수 있습니다." if op == "register" else "로그인했습니다."
+        if op in ("state", "confirm", "reject", "grant"):
             if not self.admin():
                 raise ValueError("관리자 로그인이 필요합니다.")
+            if op == "grant":
+                name = _text(e.get("name"), 24)
+                plan = _text(e.get("plan"), 12)
+                state = _text(e.get("expected_state"), 12)
+                expires = e.get("expected_expires")
+                if plan not in PASS_LABELS or type(expires) is not int or expires < 0:
+                    raise ValueError("이용권과 회원의 현재 상태를 확인해 주세요.")
+                self.db.grant(name, plan, state, expires)
+                return f"{name}님에게 {PASS_LABELS[plan]} 이용권을 지급했습니다."
             if op == "state":
                 self.db.set_state(_text(e.get("name")), _text(e.get("state")))
                 return "회원 상태를 변경했습니다."
@@ -154,7 +164,7 @@ class Service:
             self.db.request_payment(user["name"])
             return "가상 결제를 신청했습니다. 실제 청구는 없습니다."
         if not (self.admin() or user and user["active"]):
-            raise ValueError("가입 승인과 활성 이용권이 필요합니다.")
+            raise ValueError("사용 가능한 이용권이 필요합니다.")
         name = user["name"] if user else "@owner"
         if op == "search":
             query = _text(e.get("query"), 80).strip()

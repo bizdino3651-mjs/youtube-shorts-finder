@@ -391,6 +391,50 @@ dialog:has(.insight){width:min(638px,95vw);padding:22px 25px;scrollbar-width:thi
 }
 #channelSave{flex-shrink:0}
 .chartBars button.inspect.max i{background:var(--sea);box-shadow:inset 0 0 0 2px var(--accent)}
+/* Membership */
+.profile.withPass{max-width:252px}
+.profile.withPass span{min-width:0}
+.passBadge{display:inline-flex;align-items:center;flex-shrink:0;white-space:nowrap;border-radius:20px;padding:4px 9px;background:#e5f8f1;color:#08705b;font-size:12px;font-weight:750;line-height:1.45;vertical-align:middle;letter-spacing:-.2px}
+.passBadge.inactive{background:#f3f3f9;color:#676b80}
+.passTitle{flex-wrap:wrap;gap:9px}
+.passTitle h1{margin:0}
+.signupOffer{display:flex;align-items:center;gap:15px;background:linear-gradient(105deg,#edeaff,#f1f2ff);border:1px solid #e4dfff;padding:19px 22px;margin:18px 0;border-radius:16px;word-break:keep-all}
+.signupOffer b{color:var(--deep);font-size:17px}
+.signupOffer p,.memberRow p,.panel .passHelp,.grantDetails p{font-size:13px;line-height:1.65;margin:4px 0 0;color:#606781}
+.offerMark{display:grid;place-items:center;border-radius:13px;background:white;width:43px;height:43px;flex:none}
+.offerMark svg{width:25px;height:25px;fill:var(--accent);stroke:none}
+.passChoices{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 10px}
+.passChoices button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:12px;font-size:15px;background:white;border:1px solid #dde0ed;color:#484e66}
+.passChoices button:hover,.passChoices button[aria-pressed=true]{color:var(--deep);background:#f5f3ff;border-color:var(--accent)}
+.passChoices button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+.passChoices i{border-radius:50%;width:15px;height:15px;border:1.5px solid #b4b9cd;flex:none}
+.passChoices [aria-pressed=true] i{border:5px solid var(--accent)}
+.memberHeading{font-size:15px;margin:24px 0 12px}.memberHeading b{color:var(--deep);margin-left:4px}
+.memberRow b,.grantDetails b{overflow-wrap:anywhere}
+.memberRow .flex{flex-wrap:wrap;gap:6px}
+.memberRow .passBadge,.grantDetails .passBadge,.memberState .passBadge{margin-left:8px}
+.noMembers{font-size:14px;text-align:center;color:var(--sub);background:#f8f9fc;padding:27px 12px;border-radius:13px}
+.trialNote{background:#f1efff;color:var(--deep);font-size:14px;font-weight:650;line-height:1.6;border-radius:11px;padding:12px 15px;margin:-3px 0 15px}
+.grantDetails{padding-top:9px}.grantDetails+.hint p{font-size:14px;margin:7px 0 0}
+dialog .flex .pill{flex-shrink:0}.memberState{overflow-wrap:anywhere}
+@media(max-width:940px){
+ .passChoices{grid-template-columns:repeat(2,1fr)}
+ .profile.withPass{max-width:205px}
+}
+@media(max-width:640px){
+ .profile.withPass{max-width:40vw;gap:4px}
+ .profile .passBadge{font-size:11px;padding:4px 7px}
+ .signupOffer{padding:15px;gap:10px;align-items:flex-start}
+ .signupOffer b{font-size:15px}.offerMark{height:32px;width:32px}.offerMark svg{width:19px}
+ .passChoices{gap:7px}.passChoices button{min-height:46px;font-size:13px;gap:5px}
+ .passChoices i{width:13px;height:13px}
+}
+@media(max-width:375px){
+ header:has(.withPass) .mobileBrand{display:none}
+ .passChoices button{font-size:12px}.passTitle h1{font-size:19px}
+ .passTitle .pill{font-size:12px}
+}
+
 </style>
 <aside><button class="logo" id="wordmark" aria-label="숏파 홈" onclick="go(0)"></button>
 <button class="iconBtn closeRail" aria-label="메뉴 닫기" onclick="document.body.classList.remove('open')">✕</button><nav id="nav" aria-label="숏파 메뉴"></nav><footer id="foot"></footer></aside>
@@ -462,6 +506,7 @@ function mapRow([id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,chan
   return a
 }
 function ingest(m){
+  clockSkew=m.server_time?m.server_time*1000-Date.now():0
   model=m; auth=m.active; all=[]; groups=new Map(); latest=m.latest; recent=date(latest)||Date.now()
   data=m.rows.map(mapRow)
   for(let a of data){if(!groups.has(a.c))groups.set(a.c,[]);groups.get(a.c).push(a)}
@@ -487,13 +532,14 @@ function send(op,fields={}){
   refreshTimer=setTimeout(()=>{pending='';toast('응답이 늦어지고 있습니다. 상태를 새로고침해 주세요.')},50000)
 }
 function go(n){
+  if(n!==8)chosenPass='week'
   if(box.open)box.close()
   page=n;pickOffset=cat=mode=0;limit=12;resetDiscover();document.body.classList.remove('open');window.scrollTo(0,0);render()
 }
 function requireMember(){
   if(auth)return true
   if(!model.user)access('login')
-  else {go(8);toast('가입 승인 및 이용권 상태를 확인해 주세요.')}
+  else {go(8);toast('이용권 상태를 확인해 주세요.')}
   return false
 }
 function save(i,type){
@@ -898,19 +944,20 @@ function home(){
     ${rows.length===3?rows.map(poster).join(''):rows.length?`<div class="fewer">${rows.map(card).join('')}</div>`:`<div class="panel empty fewer">${mode?'이 주제의 롱폼이 아직 없어요.':auth?'이 주제에 맞는 영상이 아직 없어요.':'이 주제의 미리보기가 아직 없어요.'}
       <br><br><button class="act" onclick="${cat?"pickTopic('cat',0)":mode?"pickTopic('mode',0)":"go(2)"}">${cat?'전체 주제 보기':mode?'쇼츠 보기':'영상 검색'}</button></div>`}</div>
       ${pulseBoard(pool)}</section>
-    ${auth?channelsNow(pool):`<div class="row previewNote"><b>미리보기 중입니다. 회원은 수집 영상 ${model.count.toLocaleString('ko-KR')}개를 검색하고 저장할 수 있어요.</b><button class="mini" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인'}</button></div>`}
+    ${auth?channelsNow(pool):`<div class="row previewNote"><b>${model.user?'미리보기 중입니다.':'신규 가입 즉시 7일 무료!'} 회원은 수집 영상 ${model.count.toLocaleString('ko-KR')}개를 검색하고 저장할 수 있어요.</b><button class="mini" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인'}</button></div>`}
     <p class="guideNote">최근 수집 ${esc(latest||'기록 없음')} KST · ${mode?'3분 초과 영상':'3분 이하 또는 길이 미확인 영상'} 기준 · 일평균 변화는 첫 수집과 최근 수집 사이의 조회수 차이로 계산합니다.</p>`
 }
 function access(type='login'){
   const owner=type==='owner', join=type==='register'
-  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v6.1</small>':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v6.3</small>':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
     ${owner?'':`<div class="seg"><button class="${join?'':'on'}" onclick="access('login')">로그인</button><button class="${join?'on':''}" onclick="access('register')">회원가입</button></div>`}
     ${owner&&!model.configured?'<div class="hint">관리자 비밀번호가 아직 설정되지 않았습니다. 서버 설정을 저장한 후 새로고침해 주세요.</div>':
     `<form id="authform">
+      ${owner?'':'<div class="trialNote">신규 가입 즉시 7일 무료 · 자동 결제 없음</div>'}
       ${owner?'':'<label>아이디<input id="uid" autocomplete="username" required minlength="3" maxlength="24" placeholder="한글, 영문, 숫자, 밑줄 3~24자"></label>'}
       <label>비밀번호<input id="pw" type="password" autocomplete="${join?'new-password':'current-password'}" ${join?'minlength="10"':''} maxlength="${owner?256:128}" required placeholder="${owner?'관리자 비밀번호':join?'10자 이상':'회원 비밀번호'}"></label>
       ${join?'<label>비밀번호 확인<input id="pw2" type="password" autocomplete="new-password" required></label><p class="desc">테스트용 계정입니다. 다른 곳에서 쓰지 않는 비밀번호를 사용하세요. 서버가 초기화되면 가입 정보가 사라질 수 있습니다.</p>':''}
-      <div id="problem" role="alert"></div><button class="act pink">${join?'가입 승인 신청':'로그인'}</button>
+      <div id="problem" role="alert"></div><button class="act pink">${join?'가입하고 7일 무료로 시작':'로그인'}</button>
     </form>`}
     <p style="text-align:center;margin-top:15px"><button class="muted" onclick="access('${owner?'login':'owner'}')">${owner?'회원 로그인':'관리자 로그인'}</button></p>`
   if($('authform'))$('authform').onsubmit=e=>{
@@ -922,13 +969,75 @@ function access(type='login'){
   if(!box.open)box.showModal()
   box.querySelector('input')?.focus()
 }
+const passes={week:'7일',month:'1개월',year:'1년',lifetime:'평생 무료'}
+let chosenPass='week',grantRequest=null,clockSkew=0
+function serverNow(){return Math.floor((Date.now()+clockSkew)/1000)}
+function passLeft(u,now=serverNow()){
+  if(!u)return ''
+  if(u.state!=='approved')return stateName(u.state)
+  if(u.plan==='lifetime')return '평생 무료'
+  if(!u.expires)return '이용권 없음'
+  const diff=u.expires-now
+  if(diff<=0)return '기간 만료'
+  if(diff>=86400)return Math.ceil(diff/86400)+'일 남음'
+  if(diff>=3600)return Math.ceil(diff/3600)+'시간 남음'
+  return Math.ceil(diff/60)+'분 남음'
+}
+function deadline(u){
+  if(u.plan==='lifetime')return '평생 무료 · 만료일 없음'
+  return u.expires?kst(u.expires)+' 만료 (한국 시간)':'이용권 없음'
+}
+function passBadge(u,own=false){
+  if(!u)return ''
+  return `<strong class="passBadge ${u.active?'':'inactive'}" ${own?'data-left':''} title="${esc(deadline(u))}">${passLeft(u)}</strong>`
+}
+function updateClock(){
+  const u=model.user
+  if(!u||document.hidden)return
+  for(const el of document.querySelectorAll('[data-left]'))el.textContent=passLeft(u)
+  if(u.active&&u.expires&&u.expires<=serverNow()&&!pending&&!box.open)send('refresh')
+}
+setInterval(updateClock,30000)
+document.addEventListener('visibilitychange',updateClock)
+function pickPass(plan){
+  if(!model.admin||!Object.hasOwn(passes,plan))return
+  chosenPass=plan
+  for(const btn of document.querySelectorAll('[data-plan]'))btn.setAttribute('aria-pressed',String(btn.dataset.plan===plan))
+  for(const el of document.querySelectorAll('[data-grant]'))el.textContent=passes[plan]+' 지급'
+}
+function reviewGrant(i){
+  const u=model.admin&&model.users[i]
+  if(!u||u.state==='suspended'||u.plan==='lifetime'||pending)return
+  const plan=chosenPass,forever=plan==='lifetime',estimated=u.estimates?.[plan]
+  grantRequest={name:u.name,plan,expected_state:u.state,expected_expires:u.expires}
+  box.innerHTML=`<div class="row"><h2>이용권 지급 확인</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+    <div class="grantDetails"><b>${esc(u.name)}</b>${passBadge(u)}<p>현재　${deadline(u)}</p></div>
+    <div class="hint"><b>${passes[plan]} 이용권</b><p>${forever?'만료일 없이 무료로 이용합니다. 지급 후 기간제 이용권으로 변경할 수 없습니다.':estimated?'예상 만료일　'+kst(estimated)+' (한국 시간)':'지급 시점부터 적용합니다.'}</p></div>
+    <p class="desc">${u.state==='pending'?'지급과 동시에 가입이 승인됩니다. ':''}${!forever&&u.expires>serverNow()?'남은 기간에 이어서 연장합니다. ':''}회원에게 비용이 청구되지 않습니다.</p>
+    <div id="problem" role="alert"></div><div class="flex"><button class="pill" onclick="box.close()">취소</button>
+    <button class="act" onclick="submitGrant()">${passes[plan]} 지급 확정</button></div>`
+  box.showModal()
+}
+function submitGrant(){
+  if(model.admin&&box.open&&grantRequest&&!pending)send('grant',grantRequest)
+}
+function memberRow(u,i){
+  const suspended=u.state==='suspended'
+  return `<div class="row memberRow"><div><b>${esc(u.name)}</b>${passBadge(u)}
+    <p>${deadline(u)}</p></div>
+    <div class="flex">${!suspended&&u.plan!=='lifetime'?`<button class="act" onclick="reviewGrant(${i})">${u.state==='pending'?'승인 및 ':''}<span data-grant>${passes[chosenPass]} 지급</span></button>`:''}
+    ${u.state!=='approved'?`<button class="pill" onclick="send('state',{name:model.users[${i}].name,state:'approved'})">${suspended?'정지 해제':'가입만 승인'}</button>`:''}
+    ${!suspended?`<button class="pill" onclick="send('state',{name:model.users[${i}].name,state:'suspended'})">이용 정지</button>`:''}</div></div>`
+}
 function manage(){
-  return `<div class="row"><h1>회원 및 이용권 관리</h1><button class="pill" onclick="send('refresh')">새로고침</button></div>
-  <p>테스트 환경입니다. 결제 승인 시 실제 청구 없이 이용 기간만 연장됩니다.</p>
-  <section class="panel entries"><h2>가입 신청 및 회원 ${model.users.length}명</h2>
-  ${model.users.map((u,i)=>`<div class="row"><div><b>${esc(u.name)}</b>　${stateName(u.state)}<br><small>만료　${kst(u.expires)}</small></div>
-  <div class="flex">${u.state!=='approved'?`<button class="act" onclick="send('state',{name:model.users[${i}].name,state:'approved'})">${u.state==='pending'?'가입 승인':'정지 해제'}</button>`:''}
-  ${u.state!=='suspended'?`<button class="pill" onclick="send('state',{name:model.users[${i}].name,state:'suspended'})">이용 정지</button>`:''}</div></div>`).join('')||'<p>등록된 회원이 없습니다.</p>'}</section>
+  return `<div class="row passTitle"><h1>회원 및 이용권 관리</h1><button class="pill" onclick="send('refresh')">새로고침</button></div>
+  <div class="signupOffer"><div class="offerMark">${spark}</div><div><b>신규 회원은 가입 즉시 7일 무료</b><p>관리자 승인 없이 바로 시작합니다. 무료 기간이 끝나도 자동 결제되지 않습니다.</p></div></div>
+  <section class="panel entries"><h2>회원별 이용권 지급</h2>
+  <div class="passChoices" role="group" aria-label="지급할 이용권 선택">${Object.entries(passes).map(([plan,label])=>`<button data-plan="${plan}" aria-pressed="${chosenPass===plan}" onclick="pickPass('${plan}')"><i aria-hidden="true"></i>${label} 이용권</button>`).join('')}</div>
+  <p class="passHelp">이용권을 선택한 뒤 회원 옆의 지급 버튼을 누르세요. 남은 기간에 이어서 연장됩니다.</p>
+  <h3 class="memberHeading">회원 목록 <b>${model.users.length}명</b></h3>
+  ${model.users.map(memberRow).join('')||'<div class="noMembers">아직 가입한 회원이 없습니다.</div>'}</section>
+  <p class="desc">테스트 환경에서는 실제 청구가 없습니다. 서버 초기화 시 회원 정보와 이용권 기록이 사라질 수 있습니다.</p>
   <section class="panel entries"><h2>가상 결제 내역</h2>${model.payments.map(p=>`<div class="row"><div><b>${esc(p.name)}</b>　19,900원 · ${stateName(p.state)}<br><small>신청　${kst(p.created)} ${p.expires?' · 만료 '+kst(p.expires):''}</small></div>
   ${p.state==='pending'?`<div class="flex"><button class="act pink" onclick="send('confirm',{pid:${p.id}})">한 달 승인</button><button class="pill" onclick="send('reject',{pid:${p.id}})">반려</button></div>`:''}</div>`).join('')||'<p>신청이 없습니다.</p>'}</section>`
 }
@@ -954,22 +1063,24 @@ function libraryPage(){
     `<div class="panel empty">${page===6?'최근 7일 내 게시일이 확인된 수집 영상이 없습니다.':'관심 있는 영상, 채널 또는 검색어를 저장해 보세요.'}<br><br><button class="act" onclick="go(2)">영상 찾기</button></div>`)
 }
 function locked(){
-  return `<div class="panel empty">회원 승인과 이용권 확인 후 사용할 수 있습니다.<br><br><button class="act" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인 · 회원가입'}</button></div>`
+  return `<div class="panel empty">${model.user?'이용권 상태를 확인해 주세요.':'신규 회원은 가입 즉시 7일간 무료로 이용할 수 있습니다.'}<br><br><button class="act" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인 · 회원가입'}</button></div>`
 }
 function account(){
   if(model.admin)return manage()
   const u=model.user, pay=model.payment, waiting=pay?.state==='pending'
-  return `<section class="panel"><div class="row"><h2>${u?esc(u.name)+'님의 이용 상태':'숏파 회원 계정'}</h2><button class="pill" onclick="send('refresh')">↻ 상태 확인</button></div>
-    ${u?`<div class="hint">가입　<b>${stateName(u.state)}</b>　·　이용권　<b>${auth?'이용 중':u.expires?'만료':'미사용'}</b><p>만료 시각　${kst(u.expires)}　·　한국 시간</p>
-    <p>최근 가상 결제　${stateName(pay?.state)} ${pay?' · '+kst(pay.created):''}</p></div>
-    <p>${u.state==='pending'?'가입 신청이 접수됐습니다. 관리자 승인 후 이용권을 신청하세요.':u.state==='suspended'?'이용이 정지되었습니다. 관리자에게 문의해 주세요.':waiting?'관리자가 가상 결제를 확인하면 이용 기간이 반영됩니다.':'한 달 단위로 직접 연장할 수 있습니다.'}</p>`:
-    '<p>가입 신청 후 관리자가 승인하면 가상 이용권을 신청할 수 있습니다.</p><div class="flex"><button class="act pink" onclick="access(\'register\')">회원가입</button><button class="pill" onclick="access(\'login\')">로그인</button></div>'}</section>
-    ${pricing()}`
+  return `<section class="panel memberState"><div class="row"><h2>${u?esc(u.name)+passBadge(u,true):'숏파 회원 계정'}</h2><button class="pill" onclick="send('refresh')">↻ 상태 확인</button></div>
+    ${u?`<div class="hint"><b>${deadline(u)}</b>
+    ${pay?`<p>최근 가상 결제　${stateName(pay.state)} · ${kst(pay.created)}</p>`:''}</div>
+    <p>${u.state==='pending'?'기존 가입 신청을 관리자가 확인하고 있습니다.':u.state==='suspended'?'이용이 정지되었습니다. 관리자에게 문의해 주세요.':u.plan==='lifetime'?'추가 결제나 연장 없이 이용할 수 있습니다.':waiting?'관리자가 가상 결제를 확인하면 이용 기간이 반영됩니다.':auth?'남은 기간은 아이디 옆에서 확인하세요. 기간이 끝나도 자동 결제되지 않습니다.':'계속 이용하려면 이용권을 신청해 주세요.'}</p>`:
+    '<p>신규 회원은 가입 즉시 7일간 무료로 이용할 수 있어요. 자동 결제는 없습니다.</p><div class="flex"><button class="act pink" onclick="access(\'register\')">7일 무료로 시작</button><button class="pill" onclick="access(\'login\')">로그인</button></div>'}</section>
+    ${u?.plan==='lifetime'?'':pricing()}`
 }
+
 function pricing(){
+  if(model.user?.plan==='lifetime')return `<div class="panel"><h2>평생 무료 이용권</h2><p>${model.user.state==='suspended'?'이용이 정지되었습니다. 관리자에게 문의해 주세요.':'만료일이나 추가 결제 없이 계속 이용할 수 있습니다.'}</p><button class="pill" onclick="go(8)">내 계정</button></div>`
   let can=model.user?.state==='approved', waiting=model.payment?.state==='pending'
-  return `<div class="banner"><b>숏파 한 달 이용권　·　가상 결제</b><h1>19,900원</h1><p>영상 탐색, 채널 랭킹, 개인 즐겨찾기와 새 소식을 이용할 수 있습니다.</p>
-    ${model.admin?'':`<button class="act" ${waiting?'disabled':''} onclick="${can?"send('pay')":model.user?'go(8)':"access('register')"}">${waiting?'가상 결제 승인 대기':can?(auth?'한 달 직접 연장 신청':'가상 결제 신청'):model.user?'가입 상태 확인':'가입 신청하기'}</button>`}</div>
+  return `<div class="banner"><b>숏파 한 달 이용권　·　가상 결제</b><h1>19,900원</h1><p>${!model.user&&!model.admin?'신규 가입 시 첫 7일은 무료입니다. ':''}영상 탐색, 채널 랭킹, 개인 즐겨찾기와 새 소식을 이용할 수 있습니다.</p>
+    ${model.admin?'':`<button class="act" ${waiting?'disabled':''} onclick="${can?"send('pay')":model.user?'go(8)':"access('register')"}">${waiting?'가상 결제 승인 대기':can?(auth?'한 달 직접 연장 신청':'가상 결제 신청'):model.user?'가입 상태 확인':'7일 무료로 시작'}</button>`}</div>
     <section class="panel copy"><h2>이용 기간 안내</h2><p>관리자가 가상 결제를 승인한 시각부터 다음 달 같은 날 같은 시각까지 이용합니다. 해당 날짜가 없으면 다음 달 말일에 만료됩니다.</p>
     <p>기간이 남았을 때 직접 연장하면 기존 만료일부터 한 달을 더합니다.</p><div class="hint">테스트 중에는 실제 청구와 자동 결제가 없습니다. 서버 초기화 시 계정과 즐겨찾기 등 테스트 기록이 사라질 수 있습니다.</div></section>`
 }
@@ -996,7 +1107,7 @@ function guide(){
 }
 function render(){
   const who=model.admin?'관리자':model.user?.name
-  const profile=who?`<button class="profile" onclick="go(8)">${icon(8)}<span>${esc(who)}</span></button><button class="iconBtn" aria-label="로그아웃" title="로그아웃" onclick="send('logout')">${icon(20)}</button>`:
+  const profile=who?`<button class="profile${model.user?' withPass':''}" title="${esc(who)}" onclick="go(8)">${icon(8)}<span>${esc(who)}</span>${passBadge(model.user,true)}</button><button class="iconBtn" aria-label="로그아웃" title="로그아웃" onclick="send('logout')">${icon(20)}</button>`:
     `<button class="pill" onclick="access('login')">로그인</button><button class="act" onclick="access('register')">회원가입</button>`
   $('wordmark').innerHTML=`${mark}<b>숏파</b><small>SHORTPA</small>`
   const sections={0:'탐색',5:'내 보관함',7:'서비스'}
@@ -1007,7 +1118,7 @@ function render(){
       <input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" placeholder="영상, 채널, 키워드 검색" value="${esc(query)}"><kbd>/</kbd>
     </form>
     <div class="right"><button class="sync ${!latest||Date.now()-recent>14400000?'late':''}" aria-label="자동 수집 현황" title="수집 현황 보기" onclick="go(7)"><b>${model.count.toLocaleString('ko-KR')}개 수집</b><span class="countUnit">·</span>${latest?esc(latest.slice(5,16)):'수집 대기'}</button><span class="sep"></span>${profile}</div>`
-  $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${who?esc(who[0]):icon(8)}</span><span class="role"><b>${who?esc(who):'미리보기'}</b><small>${model.admin?'관리자 계정':auth?'이용 중':model.user?'이용 상태 보기':'로그인하기'}</small></span>${icon(12)}</button>`
+  $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${who?esc(who[0]):icon(8)}</span><span class="role"><b>${who?esc(who):'미리보기'}</b><small ${model.user?'data-left':''}>${model.admin?'관리자 계정':model.user?passLeft(model.user):'로그인하기'}</small></span>${icon(12)}</button>`
   const intro=page>0&&page<5?`<div class="pageTitle"><h1>${menus[page]}</h1><p>${subs[page]}</p></div>`:''
   main.innerHTML=`<div class="${page===0?'home':page>=7?'wide narrow':'wide'}">${intro}${page===0?home():page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
 }
@@ -1043,15 +1154,21 @@ window.addEventListener('message',e=>{
     notified=f.id
     if(f.ok&&['login','register','owner','logout'].includes(f.op)){
       if(box.open)box.close()
-      page=m.user&&!auth?8:0;pickOffset=cat=mode=0;resetDiscover();window.scrollTo(0,0)
+      chosenPass='week';grantRequest=null;page=(m.admin&&m.manage_members||m.user&&!auth)?8:0;pickOffset=cat=mode=0;resetDiscover();window.scrollTo(0,0)
+    }
+    if(f.ok&&f.op==='grant'){
+      if(box.open)box.close()
+      grantRequest=null;chosenPass='week'
     }
     if(!f.ok&&box.open&&$('problem'))$('problem').textContent=f.message
     else if(f.op!=='refresh'||!f.ok)toast(f.message)
   }
   if(prev&&!m.user&&!m.admin && box.open)box.close()
-  if(sameView)return
+  if(firstRender&&m.manage_members&&m.admin)page=8
+  if(sameView&&!firstRender)return
   render()
   if(firstRender&&m.open_admin&&!m.user&&!m.admin)access('owner')
+  else if(firstRender&&m.open_register&&!m.user&&!m.admin)access('register')
   else if(firstRender&&m.open_analysis&&page===0){
     // Use only the viewer's accessible rows. Prefer a full, current channel chart.
     const featured=data.filter(a=>a.d<=180&&model.channel_charts?.[observedChannel(a)]?.videos?.length)

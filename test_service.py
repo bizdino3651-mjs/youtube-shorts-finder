@@ -66,6 +66,8 @@ class ServiceTest(unittest.TestCase):
         self.event(service, "mark", False, kind="k", val="cat")
 
     def assert_no_moderation(self, service):
+        self.event(service, "grant", False, name=self.name, plan="lifetime",
+                   expected_state="pending", expected_expires=0)
         self.event(service, "state", False, name=self.name, state="approved")
         self.event(service, "confirm", False, pid=1)
         self.event(service, "reject", False, pid=1)
@@ -73,7 +75,35 @@ class ServiceTest(unittest.TestCase):
         self.assertNotIn("users", self.model(service))
 
     def register(self):
-        self.event(self.member, "register", name=self.name, password=self.password)
+        # Simulate a pre-trial account awaiting approval.
+        self.db.register(self.name, self.password, trial=False)
+        self.event(self.member, "login", name=self.name, password=self.password)
+
+    def test_signup_is_immediate_and_plan_is_server_controlled(self):
+        start = self.model(self.member)["server_time"]
+        self.event(self.member, "register", name=self.name, password=self.password,
+                   plan="lifetime", trial=False)
+        data = self.model(self.member)
+        self.assertIn("7일", data["feedback"]["message"])
+        self.assertTrue(data["active"])
+        self.assertEqual(data["rows"], ROWS)
+        self.assertEqual(data["user"]["plan"], "week")
+        end = data["user"]["expires"]
+        self.assertLessEqual(start + 604800, end)
+        self.assertLessEqual(end, data["server_time"] + 604800)
+        self.assertEqual(self.db.payments(), [])
+        self.assert_no_moderation(self.member)
+        self.assertNotIn("estimates", data["user"])
+        estimates = self.model(self.admin)["users"][0]["estimates"]
+        self.assertEqual(estimates["week"], end + 604800)
+        self.assertEqual(estimates["lifetime"], 0)
+        self.event(self.member, "logout")
+        self.event(self.member, "login", name=self.name, password=self.password)
+        self.assertEqual(self.model(self.member)["user"]["expires"], end)
+        with patch("time.time", return_value=end):
+            self.event(self.member, "login", name=self.name, password=self.password)
+            self.assert_limited(self.member)
+            self.assertEqual(self.model(self.member)["user"]["expires"], end)
 
     def order(self):
         self.register()
@@ -114,6 +144,32 @@ class ServiceTest(unittest.TestCase):
         self.assertTrue(self.model(self.member)["active"])
         self.assert_no_moderation(self.member)
         self.search.assert_not_called()
+
+    def test_pass_approval_for_pending_member_is_atomic(self):
+        self.register()
+        self.assert_limited(self.member)
+        self.assertEqual(self.db.status(self.name)["state"], "pending")
+        details = dict(name=self.name, expected_state="pending", expected_expires=0)
+        for bad in ("", "free", None, 1, []):
+            self.event(self.admin, "grant", False, plan=bad, **details)
+        self.event(self.admin, "grant", False, plan="week", **{**details, "expected_expires": False})
+        self.assertEqual(self.db.status(self.name)["state"], "pending")
+        issued = self.event(self.admin, "grant", plan="week", **details)
+        self.assertFalse(self.admin.handle(issued, ROWS))
+        self.event(self.admin, "grant", False, plan="year", **details)
+        self.assertTrue(self.model(self.member)["active"])
+        current = self.model(self.member)["user"]
+        self.assertEqual((current["state"], current["plan"]), ("approved", "week"))
+        self.event(self.admin, "grant", plan="lifetime", name=self.name,
+                   expected_state="approved", expected_expires=current["expires"])
+        self.assertEqual(self.model(self.member)["user"]["plan"], "lifetime")
+        self.assertTrue(self.model(self.member)["active"])
+        self.event(self.member, "pay", False)
+        self.assertEqual(self.db.payments(), [])
+        self.event(self.admin, "state", name=self.name, state="suspended")
+        self.assert_limited(self.member)
+        self.event(self.admin, "state", name=self.name, state="approved")
+        self.assertTrue(self.model(self.member)["active"])
 
     def test_nonce_replay_ignored(self):
         member = self.member

@@ -17,11 +17,18 @@ PRICE = 19_900
 KST = timezone(timedelta(hours=9))
 _ROUNDS = 600_000
 _STATES = ("pending", "approved", "suspended")
+_PLANS = ("week", "month", "year", "lifetime")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS members (
     name TEXT PRIMARY KEY, salt BLOB NOT NULL, digest BLOB NOT NULL, rounds INTEGER NOT NULL,
     state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','approved','suspended')),
-    expires INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
+    expires INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL,
+    plan TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS pass_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL REFERENCES members(name),
+    plan TEXT NOT NULL, created INTEGER NOT NULL, previous_state TEXT NOT NULL,
+    previous_plan TEXT NOT NULL, previous_expires INTEGER NOT NULL, expires INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER NOT NULL
@@ -63,15 +70,30 @@ def _next_month(start):
     return int(t.replace(year=year, month=month, day=day).timestamp())
 
 
+def _grant_expiry(start, plan):
+    if plan == "week":
+        return start + 7 * 86400
+    if plan == "month":
+        return _next_month(start)
+    if plan == "year":
+        t = datetime.fromtimestamp(start, KST)
+        day = min(t.day, calendar.monthrange(t.year + 1, t.month)[1])
+        return int(t.replace(year=t.year + 1, day=day).timestamp())
+    if plan == "lifetime":
+        return 0
+    raise ValueError("올바른 이용권을 선택해 주세요.")
+
+
 def _status(row, now):
     if row is None:
         raise ValueError("회원 정보를 찾을 수 없습니다. 다시 로그인해 주세요.")
+    valid = row["plan"] == "lifetime" or row["expires"] > now
     return dict(name=row["name"], state=row["state"], expires=row["expires"],
-                active=row["state"] == "approved" and row["expires"] > now)
+                plan=row["plan"], active=row["state"] == "approved" and valid)
 
 
 def _member(db, name):
-    row = db.execute("SELECT name,state,expires FROM members WHERE name=?", (name,)).fetchone()
+    row = db.execute("SELECT name,state,expires,plan FROM members WHERE name=?", (name,)).fetchone()
     return _status(row, int(time.time()))
 
 
@@ -83,6 +105,11 @@ class Store:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(_SCHEMA)
+        # Use a separate lock since executescript commits the current transaction.
+        with self._db(True) as db:
+            if "plan" not in {col["name"] for col in db.execute("PRAGMA table_info(members)")}:
+                db.execute("ALTER TABLE members ADD COLUMN plan TEXT NOT NULL DEFAULT ''")
+                db.execute("UPDATE members SET plan='month' WHERE expires>0")
 
     @contextmanager
     def _db(self, write=False):
@@ -96,18 +123,27 @@ class Store:
         finally:
             db.close()
 
-    def register(self, name, password):
+    def register(self, name, password, *, trial=True):
+        """Grant a single free week on signup. trial=False models legacy pending accounts."""
         name = _name(name)
         if not isinstance(password, str) or not 10 <= len(password) <= 128 or not password.strip():
             raise ValueError("비밀번호는 10~128자로 입력해 주세요.")
         salt = secrets.token_bytes(16)
         digest = _digest(password, salt, _ROUNDS)
         with self._db(True) as db:
+            now = int(time.time())
+            expires = _grant_expiry(now, "week") if trial else 0
             try:
-                db.execute("INSERT INTO members(name,salt,digest,rounds,created) VALUES(?,?,?,?,?)",
-                           (name, salt, digest, _ROUNDS, int(time.time())))
+                db.execute("INSERT INTO members(name,salt,digest,rounds,created,state,expires,plan) "
+                           "VALUES(?,?,?,?,?,?,?,?)",
+                           (name, salt, digest, _ROUNDS, now, "approved" if trial else "pending",
+                            expires, "week" if trial else ""))
             except sqlite3.IntegrityError as exc:
                 raise ValueError("이미 사용 중인 아이디입니다.") from exc
+            if trial:
+                db.execute("INSERT INTO pass_grants(name,plan,created,previous_state,previous_plan,"
+                           "previous_expires,expires) VALUES(?, 'week', ?, 'new', '', 0, ?)",
+                           (name, now, expires))
         return name
 
     def login(self, name, password):
@@ -134,11 +170,47 @@ class Store:
         with self._db() as db:
             return _member(db, _name(name))
 
-    def users(self):
+    def users(self, *, preview=False):
         with self._db() as db:
             now = int(time.time())
-            rows = db.execute("SELECT name,state,expires FROM members ORDER BY created DESC,rowid DESC")
-            return [_status(row, now) for row in rows]
+            rows = db.execute("SELECT name,state,expires,plan FROM members ORDER BY created DESC,rowid DESC")
+            users = [_status(row, now) for row in rows]
+            if preview:
+                for user in users:
+                    if user["state"] != "suspended" and user["plan"] != "lifetime":
+                        start = max(now, user["expires"])
+                        user["estimates"] = {plan: _grant_expiry(start, plan) for plan in _PLANS}
+            return users
+
+    def grant(self, name, plan, expected_state, expected_expires):
+        """Approve and issue one pass against the member version the admin saw."""
+        if not isinstance(name, str):
+            raise ValueError("회원 아이디를 확인해 주세요.")
+        name = _name(name)
+        if not isinstance(plan, str) or plan not in _PLANS:
+            raise ValueError("올바른 이용권을 선택해 주세요.")
+        if (expected_state not in _STATES or type(expected_expires) is not int
+                or expected_expires < 0):
+            raise ValueError("회원 상태와 이용 기간을 다시 확인해 주세요.")
+        with self._db(True) as db:
+            user = _member(db, name)
+            if user["state"] != expected_state or user["expires"] != expected_expires:
+                raise ValueError("회원 상태나 만료일이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.")
+            if user["state"] == "suspended":
+                raise ValueError("이용 정지를 해제한 후 지급해 주세요.")
+            if user["plan"] == "lifetime":
+                raise ValueError("이미 평생 무료 이용권을 보유한 회원입니다.")
+            if plan == "lifetime" and db.execute(
+                    "SELECT 1 FROM payments WHERE name=? AND state='pending'", (name,)).fetchone():
+                raise ValueError("승인 대기 중인 가상 결제 신청을 먼저 처리해 주세요.")
+            now = int(time.time())
+            expires = _grant_expiry(max(now, user["expires"]), plan)
+            db.execute("UPDATE members SET state='approved',plan=?,expires=? WHERE name=?",
+                       (plan, expires, name))
+            db.execute("INSERT INTO pass_grants(name,plan,created,previous_state,previous_plan,"
+                       "previous_expires,expires) VALUES(?,?,?,?,?,?,?)",
+                       (name, plan, now, user["state"], user["plan"], user["expires"], expires))
+            return expires
 
     def set_state(self, name, state):
         name = _name(name)
@@ -151,8 +223,11 @@ class Store:
     def request_payment(self, name):
         name = _name(name)
         with self._db(True) as db:
-            if _member(db, name)["state"] != "approved":
+            user = _member(db, name)
+            if user["state"] != "approved":
                 raise ValueError("가입 승인 후 이용권을 신청할 수 있습니다.")
+            if user["plan"] == "lifetime":
+                raise ValueError("평생 무료 이용권은 추가 결제가 필요하지 않습니다.")
             try:
                 return db.execute("INSERT INTO payments(name,amount,created) VALUES(?,?,?)",
                                   (name, PRICE, int(time.time()))).lastrowid
@@ -187,8 +262,10 @@ class Store:
                 user = _member(db, row["name"])
                 if user["state"] != "approved":
                     raise ValueError("가입 승인된 회원만 이용권을 활성화할 수 있습니다.")
+                if user["plan"] == "lifetime":
+                    raise ValueError("평생 무료 이용권은 추가 결제가 필요하지 않습니다.")
                 expires = _next_month(max(now, user["expires"]))
-                db.execute("UPDATE members SET expires=? WHERE name=?", (expires, user["name"]))
+                db.execute("UPDATE members SET expires=?,plan='month' WHERE name=?", (expires, user["name"]))
             db.execute("UPDATE payments SET state=?,resolved=?,expires=? WHERE id=?",
                        ("confirmed" if confirm else "rejected", now, expires, payment_id))
             return expires
