@@ -8,6 +8,26 @@ import shortdata as d
 
 
 class TestData(unittest.TestCase):
+    def test_chart_uses_only_observed_points_in_order(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "shorts_history.csv"
+            with path.open("w", encoding="utf-8", newline="") as out:
+                writer = csv.writer(out)
+                writer.writerow(["timestamp", "keyword", "video_id", "title", "channel_title", "view_count", "duration_sec"])
+                for n in reversed(range(52)):
+                    writer.writerow([f"2026-12-01 01:{n:02}:00", "", "0123456789A", "제목", "채널", n**2, 23])
+                writer.writerow(["2026-12-01 03:00:00", "", "0123456789B", "제목", "채널", 100, 23])
+            timeline = {}
+            self.assertEqual(d.load_catalog(path, timeline=timeline), d.load(path))
+            self.assertNotIn("0123456789B", timeline)
+            pts = timeline["0123456789A"]
+            self.assertEqual(len(pts), 30)
+            self.assertEqual(pts[0], ("2026-12-01 10:00:00", 0))
+            self.assertEqual(pts[-1], ("2026-12-01 10:51:00", 51**2))
+            self.assertEqual(pts, sorted(pts))
+            for stamp, views in pts:
+                self.assertEqual(int(stamp[-5:-3])**2, views)
+
     def test_order(self):
         with tempfile.TemporaryDirectory() as base:
             p = Path(base) / "small.csv"

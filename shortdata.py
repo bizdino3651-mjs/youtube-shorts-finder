@@ -50,9 +50,9 @@ def files_for(base_path):
     return [base, *monthly]
 
 
-def load_catalog(base_path):
+def load_catalog(base_path, *, timeline=None):
     """Merge every snapshot into one row per video, including cross-month growth."""
-    return _read_files(files_for(base_path))
+    return _read_files(files_for(base_path), timeline)
 
 
 def load(path):
@@ -60,14 +60,24 @@ def load(path):
     return _read_files([path])
 
 
-def _read_files(paths):
+def _read_files(paths, timeline=None):
     found, metadata_stamps = {}, {}
     for path in paths:
-        _merge(path, found, metadata_stamps)
+        _merge(path, found, metadata_stamps, timeline)
+    if timeline is not None:
+        # Only measured values, with the same first and last samples as the cards.
+        for vid, observations in list(timeline.items()):
+            points = sorted(observations.items())
+            if len(points) < 3:
+                del timeline[vid]  # The card itself already carries both endpoints.
+                continue
+            if len(points) > 30:
+                points = [points[round(i * (len(points) - 1) / 29)] for i in range(30)]
+            timeline[vid] = points
     return sorted(found.values(), key=lambda r: r[5], reverse=True)
 
 
-def _merge(path, found, metadata_stamps):
+def _merge(path, found, metadata_stamps, timeline=None):
     """Read UTC snapshots in any order. Legacy 60-second placeholders become zero."""
     try:
         with open(path, newline="", encoding="utf-8-sig") as f:
@@ -99,6 +109,10 @@ def _merge(path, found, metadata_stamps):
                 if not extended and seconds == 60:
                     seconds = 0
                 prev = found.get(vid)
+                if timeline is not None:
+                    obs = timeline.setdefault(vid, {})
+                    if stamp not in obs or extended:
+                        obs[stamp] = views
                 if prev and stamp < prev[6]:
                     prev[6:8] = [stamp, views]
                 if not prev or stamp > prev[5] or (stamp == prev[5] and extended):

@@ -1,5 +1,6 @@
 """숏파 · Shorts Finder. Public recommendations and a gated test workspace."""
 import hashlib
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -13,6 +14,7 @@ from service import Service
 
 ROOT = Path(__file__).resolve().parent
 CSV = ROOT / "shorts_history.csv"
+PROFILES = ROOT / "channel_stats.json"
 
 st.set_page_config(page_title="숏파 · Shorts Finder", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 st.markdown("""
@@ -40,8 +42,20 @@ def assets(shell, script):
 
 @st.cache_resource(max_entries=2)
 def catalog(revision):
-    items = shortdata.load_catalog(CSV)
-    return items, shortdata.sample(items), items[0][5] if items else ""
+    timeline = {}
+    items = shortdata.load_catalog(CSV, timeline=timeline)
+    return items, shortdata.sample(items), items[0][5] if items else "", timeline
+
+
+@st.cache_resource(max_entries=2)
+def profiles(revision):
+    try:
+        doc = json.loads(PROFILES.read_text(encoding="utf-8"))
+        if isinstance(doc.get("channels"), dict) and isinstance(doc.get("map"), dict):
+            return doc["channels"], doc["map"]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {}, {}
 
 
 @st.cache_resource
@@ -74,13 +88,20 @@ if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
 service = Service(database(), session, admin, bool(api_key), search)
-rows, preview, latest = catalog(tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
+rows, preview, latest, timeline = catalog(tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                                      for p in shortdata.files_for(CSV) if p.exists()))
 try:
     model = service.model(rows, preview, latest)
 except ValueError:
     service.reset()
     model = service.model(rows, preview, latest)
+channels, vid_channels = profiles(PROFILES.stat().st_mtime_ns if PROFILES.exists() else None)
+# Restrict preview charts to the same video and channel IDs as the preview.
+shown = model["rows"] + model.get("live", [])
+model["channel_map"] = {r[0]: vid_channels[r[0]] for r in shown if r[0] in vid_channels}
+shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
+model["channel_charts"] = {c: channels[c] for c in shown_channels if c and c in channels}
+model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in timeline}
 model["open_admin"] = st.query_params.get("admin") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
 if service.handle(event, rows):
