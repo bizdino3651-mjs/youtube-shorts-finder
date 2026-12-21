@@ -308,6 +308,81 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  .mobileBrand{display:none}.right .pill,header .act{padding:6px}.hero p{max-width:72%}.pickFilter .secondary{display:none}.pickFoot svg{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+dialog:has(.insight){width:min(638px,95vw);padding:22px 25px;scrollbar-width:thin;overscroll-behavior:contain}
+.insight{--sea:#098679;--pale:#96ebd9}
+.insightBar,.channelSummary,.channelFields,.chartCap,.chartCaption,.chartKeys,.insightTitles,.insightActions,.insightSelected,.chartRange,.chartLine,.uploadFacts{display:flex;align-items:center}
+.insightBar,.channelSummary,.chartCap,.chartCaption,.insightActions,.chartRange,.chartLine{justify-content:space-between;gap:10px}
+.insightBar{margin-bottom:12px}
+.insightBar h2{font-size:18px;display:flex;align-items:center;gap:7px}
+.insightBar h2 svg{color:var(--accent)}
+.channelSummary{margin:0 0 15px}
+.channelSummary .mini{border-radius:30px;flex-shrink:0}
+.insightTitles{min-width:0;gap:12px;text-align:left}
+.insightTitles>span{display:grid;min-width:0}
+.insightTitles b,.insightSelected>b,.chartCaption a,.chartCaption span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.insightTitles b{font-size:18px;letter-spacing:-.7px;font-weight:800}
+.insightTitles small{font-size:12px}
+.channelPic{border-radius:50%;width:53px;height:53px;overflow:hidden;position:relative;background:var(--lilac);flex-shrink:0;color:var(--accent);font-size:19px;display:grid;place-items:center;font-weight:800}
+.channelPic img{position:absolute;width:100%;height:100%;inset:0;object-fit:cover}
+.channelFields{gap:10px}
+.channelFields>div{flex:1;display:grid;min-width:0;gap:3px;background:#f7f8fb;border:1px solid #f1f2f7;border-radius:13px;padding:11px 15px}
+.channelFields small{font-size:12px;font-weight:600}
+.channelFields b{font-size:19px;letter-spacing:-.7px;font-variant-numeric:tabular-nums;line-height:1.3}
+.channelFields .unknown{font-size:14px;color:var(--sub);line-height:24px}
+.chartLine{margin:17px 0 10px}
+.chartLine .seg{margin:0;display:flex;gap:2px;padding:3px}
+.chartLine .seg button{flex-shrink:0;padding:6px 13px;font-size:12.5px}
+.chartLine .seg button.on{color:var(--deep)}
+.chartLine small{font-size:11px}
+.chartFrame{padding:15px 18px 11px;border-radius:15px;border:1px solid var(--line);background:white}
+.chartCap{align-items:baseline;gap:5px}
+.chartCap b{font-size:13px;font-weight:750}
+.chartCap strong{font-size:13px;color:var(--sea);white-space:nowrap}
+.chartKeys{gap:13px;font-size:11px;color:var(--sub);margin:4px 0 12px}
+.chartKeys span{display:inline-flex;align-items:center;gap:5px}
+.chartKeys span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--pale)}
+.chartKeys .maxKey:before{background:var(--sea)}.chartKeys .pickedKey:before{background:var(--accent)}
+.chartBars{height:115px;display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:repeating-linear-gradient(0deg,transparent,transparent calc(33.333% - 1px),#eff1f6 calc(33.333% - 1px),#eff1f6 33.333%)}
+.chartBars button{min-width:0;flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;position:relative;border-radius:4px 4px 0 0}
+.chartBars button i{display:block;width:78%;max-width:40px;border-radius:3px 3px 1px 1px;background:var(--pale);height:var(--h);min-height:var(--min);pointer-events:none}
+.chartBars .max i{background:var(--sea)}
+.chartBars button.inspect i{background:var(--accent)}
+.chartBars button:focus-visible,.chartBars button:hover{outline:0;background:#6956ff10}
+.chartBars button:hover i,.chartBars button:focus-visible i{box-shadow:0 0 0 1.5px #4831bc}
+.chartRange{color:#83889d;font-size:10.5px;margin-top:5px;letter-spacing:0}
+.chartCaption{margin-top:9px;font-size:12.5px;min-height:21px;background:#f7f8fb;border-radius:7px;padding:6px 9px;gap:8px}
+.chartCaption a,.chartCaption span{color:#474d62}
+.chartCaption a:hover{color:var(--deep)}
+.chartCaption b{white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums}
+.uploadBlock{background:#effcf9;border:1px solid #d7f6ee;padding:12px 17px;border-radius:14px;margin-top:13px}
+.uploadBlock h3{font-weight:750;color:#146f67;font-size:12px;display:flex;align-items:center;gap:6px}
+.uploadBlock h3 svg{width:16px;height:16px}
+.uploadFacts{margin-top:4px;gap:8px 13px;flex-wrap:wrap;font-size:13px;color:#34495a;font-weight:630}
+.uploadFacts b{color:#077a6d;font-weight:800;font-size:15px}
+.uploadFacts span{white-space:nowrap}
+.uploadBlock small{display:block;font-size:11.5px;color:#426d67;margin-top:4px}
+.insightSelected{gap:6px;font-size:13px;color:#34364d;min-width:0}
+.insightSelected svg{width:16px;height:16px;color:var(--accent)}
+.insightSelected:hover{color:var(--deep)}
+.videoFacts{margin:14px 1px}
+.videoFacts p{margin:5px 0;font-size:12.5px;color:#62697f}
+.insightActions{margin-top:13px}
+.insightActions .act{flex:1;max-width:57%;font-size:13.5px;padding:10px}
+.insightActions .mini{padding:10px 14px}
+@media(max-width:560px){
+ dialog:has(.insight){padding:16px;width:95vw}
+ .insightBar h2{font-size:16px}.channelPic{width:41px;height:41px}.channelSummary{gap:6px;margin-bottom:11px}
+ .channelSummary .mini{font-size:11.5px;padding:7px 9px;gap:4px}.channelSummary .mini svg{width:13px}
+ .insightTitles{gap:8px}.insightTitles b{font-size:15px}.insightTitles small{font-size:11px}
+ .channelFields{gap:6px}.channelFields>div{padding:10px 8px}.channelFields b{font-size:clamp(13px,4.05vw,17px)}.channelFields small{font-size:11px}
+ .chartFrame{padding:12px 11px 9px}.chartLine{flex-wrap:wrap;gap:5px;margin:12px 0 8px}.chartLine .seg button{padding:6px 9px;font-size:12px}
+ .chartLine small{font-size:10px}.chartCap b,.chartCap strong{font-size:12px}.chartKeys{font-size:10px;gap:9px;margin-bottom:9px}
+ .chartBars{height:103px}.chartCaption{font-size:11px;padding:5px 6px}.chartBars button i{border-radius:2px 2px 0 0}
+ .uploadBlock{padding:10px 12px}.uploadFacts{gap:3px 10px;font-size:12px}.uploadFacts b{font-size:13px}
+ .insightActions{gap:7px}.insightActions .mini,.insightActions .act{font-size:12px;padding:10px 9px}
+}
+#channelSave{flex-shrink:0}
+.chartBars button.inspect.max i{background:var(--sea);box-shadow:inset 0 0 0 2px var(--accent)}
 </style>
 <aside><button class="logo" id="wordmark" aria-label="숏파 홈" onclick="go(0)"></button>
 <button class="iconBtn closeRail" aria-label="메뉴 닫기" onclick="document.body.classList.remove('open')">✕</button><nav id="nav" aria-label="숏파 메뉴"></nav><footer id="foot"></footer></aside>
@@ -545,15 +620,120 @@ function modalHead(a,title,id){
   <span class="trendThumb">${imageTag(a,true)}</span><span><b>${titleFor(a)} ${icon(22)}</b>
   <small>${esc(a.c)}${a.d?' · '+a.d+'초':''}${a.sub!=null?' · 구독자 '+num(a.sub)+'명':''}</small></span></a>`
 }
+let shownPoints=[]
+const shortCount=n=>n==null?'미확인':num(n)
+const observedChannel=a=>a.channelId||model.channel_map?.[a.id]||''
+const dateMark=iso=>{
+  const ms=Date.parse(iso)
+  return isFinite(ms)?new Date(ms+32400000).toISOString().slice(0,10):''
+}
+function channelSummary(a){
+  const cid=observedChannel(a)
+  const snapshot=cid&&model.channel_charts?.[cid]
+  const matches=[...new Map([...data,...liveRows,a].filter(b=>b.id===a.id||(cid?observedChannel(b)===cid:b.c===a.c)).map(b=>[b.id,b])).values()]
+  const measured=matches.map(b=>({id:b.id,t:b.t,v:b.v,d:b.d,pub:b.pub,last:b.last})).sort((x,y)=>y.last.localeCompare(x.last))
+  const published=measured.every(b=>!!dateMark(b.pub))
+  if(published)measured.sort((x,y)=>Date.parse(y.pub)-Date.parse(x.pub))
+  const complete=!!snapshot?.videos?.length
+  const items=complete?snapshot.videos.slice(0,50).map(([id,t,v,d,pub])=>({id,t,v,d,pub})):measured.slice(0,50)
+  const avatar=complete&&/^https:\/\/yt3\.(ggpht\.com|googleusercontent\.com)\//.test(snapshot.avatar)?snapshot.avatar:''
+  return {items,complete,avatar,cid,published:complete||published,
+    name:complete?snapshot.name:a.c,created:complete?dateMark(snapshot.created):'',
+    subs:complete?snapshot.subs:matches.find(b=>b.sub!=null)?.sub,
+    views:complete?snapshot.views:matches.reduce((total,b)=>total+b.v,0),
+    count:complete?snapshot.count:matches.length,
+    stamp:complete?snapshot.stamp:measured[0].last}
+}
+function channelNumbers(c){
+  const field=(label,value,suffix='',format=shortCount)=>`<div><small>${label}</small><b class="${value==null?'unknown':''}" title="${value==null?'미확인':value.toLocaleString('ko-KR')+suffix}">${value==null?'미확인':format(value)+suffix}</b></div>`
+  return `<div class="channelFields">${field('구독자',c.subs,'명')}${field(c.complete?'전체 조회수':'수집 조회수',c.views)}${field(c.complete?'공개 영상 수':'수집 영상 수',c.count,'개',n=>n.toLocaleString('ko-KR'))}</div>`
+}
+function uploadPattern(c){
+  const today=Date.now()
+  const dated=c.items.map(b=>Date.parse(b.pub)).filter(t=>isFinite(t)&&t<=today).sort((x,y)=>y-x)
+  const known=c.items.filter(b=>b.d>0)
+  const short=known.filter(b=>b.d<=180).length
+  const pct=known.length?Math.round(100*short/known.length):null
+  const days=dated.length?(dated[0]-dated[dated.length-1])/86400000:0
+  const perWeek=days>=7?((dated.length-1)*7/days).toLocaleString('ko-KR',{maximumFractionDigits:1}):null
+  const age=dated.length?Math.max(0,Math.floor((today-dated[0])/86400000)):null
+  const since=age==null?'미확인':age?age+'일 전':'24시간 이내'
+  const freq=c.complete&&perWeek!=null?`<span>주 평균 <b>${perWeek}개</b> 업로드</span>`:''
+  return `<section class="uploadBlock"><h3>${icon(24)}${c.complete?'업로드 패턴 · 최근 공개 영상':'수집 영상 구성 · 확인된 자료'} ${c.items.length}개 기준</h3>
+    <div class="uploadFacts">${freq}${pct!=null?`<span>3분 이하 <b>${pct}%</b></span>`:''}
+    <span>${c.complete?'마지막 업로드':'최근 게시'} <b>${since}</b></span></div>
+    ${!c.complete||!known.length||!freq?`<small>${!c.complete?'숏파에 수집된 영상 기준입니다. 채널 전체와 다를 수 있어요.':!freq?'게시 간격이 7일 이상 쌓이면 주 평균을 표시해요.':''}${known.length<c.items.length?' 길이 미확인 영상은 비율에서 제외해요.':''}</small>`:''}</section>`
+}
+function chartData(a,c,series){
+  if(series){
+    const samples=(model.timeline?.[a.id]||[]).filter(([s,v])=>s>=a.first&&s<=a.last&&Number.isFinite(v))
+    const seriesMap=new Map(samples)
+    seriesMap.set(a.first,a.old);seriesMap.set(a.last,a.v)
+    let sorted=[...seriesMap].sort((x,y)=>x[0].localeCompare(y[0]))
+    if(sorted.length>30)sorted=[sorted[0],...sorted.slice(-29)]
+    return sorted.map(([stamp,v])=>({t:stamp+' KST',stamp,v}))
+  }
+  return c.items.slice(0,30).reverse().map(b=>({...b,stamp:c.published?dateMark(b.pub):b.last,focus:b.id===a.id}))
+}
+function barCaption(b){
+  const linkable=!!b.id&&/^[\w-]{11}$/.test(b.id)
+  const caption=linkable?`<a href="${esc(link(b))}" target="_blank" rel="noopener" title="${esc(b.t)}">${esc(b.t)} ↗</a>`:`<span>${esc(b.t)}</span>`
+  return `${caption}<b>${b.v.toLocaleString('ko-KR')}회</b>`
+}
+function showPoint(i){
+  const b=shownPoints[i]
+  if(!b||!$('barCaption'))return
+  $('barCaption').innerHTML=barCaption(b)
+}
+function plotPanel(a,c,series){
+  const pts=chartData(a,c,series)
+  shownPoints=pts
+  const max=Math.max(0,...pts.map(b=>b.v))
+  const focus=pts.find(b=>b.focus)
+  const highlighted=focus||(series?pts.at(-1):pts.find(b=>b.v===max))
+  const label=series?`이 영상 · 조회수 기록 ${pts.length}회`:`${c.complete?'최근 공개':'수집'} 영상 ${pts.length}개 · 조회수`
+  const bars=pts.map((b,j)=>{
+    const alt=`${b.id?b.stamp.slice(0,10)+' ':''}${b.t} · ${b.v.toLocaleString('ko-KR')}회`
+    const h=max?b.v/max*100:0
+    return `<button aria-label="${esc(alt)}" title="${esc(alt)}" class="${max>0&&b.v===max?'max ':''}${b.focus?'inspect':''}" style="--h:${h.toFixed(4)}%;--min:${b.v>0?3:0}px" onmouseenter="showPoint(${j})" onfocus="showPoint(${j})" onclick="showPoint(${j})"><i></i></button>`
+  }).join('')
+  const fmt=p=>pts.length>1&&pts[0].stamp.slice(0,10)===pts.at(-1).stamp.slice(0,10)&&series?p.stamp.slice(11,16):p.stamp.slice(0,10)
+  return `<div class="chartLine"><div class="seg" role="group" aria-label="분석 그래프 선택">
+    ${['채널 영상별','이 영상 추이'].map((text,i)=>`<button class="${series===i?'on':''}" aria-pressed="${series===i}" onclick="switchGraph(${a.i},${i})">${text}</button>`).join('')}</div>
+    <small>${series?'실제 수집 시점 기준':c.complete?'채널 통계':'숏파 수집분'}${!series&&c.stamp?' · '+esc(c.stamp.slice(5,16)):''}</small></div>
+    <div class="chartFrame">
+      <div class="chartCap"><b>${label}</b><strong>최고 ${num(max)}회</strong></div>
+      <div class="chartKeys"><span>${series||!c.published?'수집':'게시'} 순서</span><span class="maxKey">최고 조회수</span>${focus?'<span class="pickedKey">선택 영상</span>':''}</div>
+      <div role="group" aria-label="조회수 그래프, 왼쪽이 과거" class="chartBars">${bars}</div>
+      <div class="chartRange"><span>${esc(fmt(pts[0]))}</span><span>${pts.length===1?'기록 1개':(series?'최근 수집':c.published?'최신 게시':'최근 수집')+' '+esc(fmt(pts.at(-1)))}</span></div>
+      <div class="chartCaption" id="barCaption" aria-live="polite">${barCaption(highlighted)}</div>
+    </div>`
+}
+function switchGraph(i,mode){
+  const a=all[i]
+  if(!a||!box.open)return
+  $('chartPanel').innerHTML=plotPanel(a,channelSummary(a),mode)
+  $('chartPanel').querySelector('button.on')?.focus({preventScroll:true})
+}
 function analyze(i){
-  let a=all[i];if(!a)return
-  box.innerHTML=`${modalHead(a,'영상 분석',4)}
-    <div class="nums">${[[a.first,a.old],[a.last,a.v]].map(([ts,v],j)=>`<div><small>${j?'최근':'첫'} 수집 조회수</small>
-      <b>${num(v)}회</b><time>${esc(ts||'기록 없음')}</time></div>`).join('')}</div>
-    <div class="hint">${why(a)}</div><p class="detail">${compare(a)}</p>
-    ${a.pub?`<p class="detail">게시일 ${esc(a.pub.slice(0,10))}${a.likes!=null?' · 좋아요 '+num(a.likes)+'개':''}${a.comments!=null?' · 댓글 '+num(a.comments)+'개':''}</p>`:''}
-    <div class="flex">${saver(a)}<button class="mini" onclick="box.close();chan(${i})">채널 영상 보기${icon(12)}</button></div>
-    <div class="planFoot"><a class="mini" href="${esc(link(a))}" target="_blank" rel="noopener">원본 보기${icon(22)}</a><button class="act" onclick="plan(${i})">${icon(17)}기획 노트 열기</button></div>`
+  const a=all[i];if(!a)return
+  const c=channelSummary(a)
+  const desc=c.created?'개설 '+c.created:c.complete?'채널 공개 통계':c.cid?'숏파 수집분 · 채널 ID 기준':'숏파 수집분 · 채널명 기준'
+  const graphMode=c.items.length<2&&a.first!==a.last?1:0
+  box.innerHTML=`<section class="insight">
+    <div class="insightBar"><h2>${icon(4)}영상 분석</h2><button aria-label="닫기" class="close" onclick="box.close()">${icon(14)}</button></div>
+    <div class="channelSummary">
+      <button class="insightTitles" onclick="box.close();chan(${a.i})"><span class="channelPic">${esc(Array.from(c.name||'숏')[0])}${c.avatar?`<img alt="" src="${esc(c.avatar)}" onerror="this.remove()">`:''}</span>
+      <span><b>${esc(c.name)}</b><small>${esc(desc)}</small></span></button><div id="channelSave" data-vid="${esc(a.id)}">${saver(a)}</div>
+    </div>
+    ${channelNumbers(c)}<div id="chartPanel">${plotPanel(a,c,graphMode)}</div>
+    ${uploadPattern(c)}
+    <div class="videoFacts"><a class="insightSelected" target="_blank" rel="noopener" href="${esc(link(a))}">${icon(21)}<b>${esc(a.t)}</b>${icon(22)}</a>
+      <p>첫 수집 ${num(a.old)}회　→　최근 ${num(a.v)}회${a.speed!=null?'　·　일평균 '+growth(a)+'회':'　·　증가량 집계 중'}</p>
+      <p>${compare(a)}</p>
+      ${a.pub?`<p>게시일 ${esc(dateMark(a.pub))}${a.likes!=null?' · 좋아요 '+num(a.likes)+'개':''}${a.comments!=null?' · 댓글 '+num(a.comments)+'개':''}</p>`:''}
+    </div>
+    <div class="insightActions"><button class="mini" onclick="box.close();chan(${i})">채널 영상 보기${icon(12)}</button><button class="act" onclick="plan(${i})">${icon(17)}기획 노트 열기</button></div></section>`
   if(!box.open)box.showModal()
   box.scrollTop=0
 }
@@ -716,7 +896,7 @@ function home(){
 }
 function access(type='login'){
   const owner=type==='owner', join=type==='register'
-  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v6.0</small>':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v6.1</small>':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
     ${owner?'':`<div class="seg"><button class="${join?'':'on'}" onclick="access('login')">로그인</button><button class="${join?'on':''}" onclick="access('register')">회원가입</button></div>`}
     ${owner&&!model.configured?'<div class="hint">관리자 비밀번호가 아직 설정되지 않았습니다. 서버 설정을 저장한 후 새로고침해 주세요.</div>':
     `<form id="authform">
@@ -792,17 +972,18 @@ function settings(){
   <p>숏파가 YouTube에서 직접 영상을 찾아 조회수와 채널 정보를 갱신합니다. 28개 검색어 중 매시간 2개를 번갈아 검색합니다.</p>
   <div class="hint">최근 수집　<b>${esc(latest||'기록 없음')} KST</b>　·　영상 ${model.count.toLocaleString()}개<br>실행 예약　매시간　·　자료 출처　YouTube Data API
   ${lag>4?'<p class="warn">최근 4시간 동안 새 자료가 들어오지 않았습니다. 자동 수집 실행 기록을 확인해 주세요.</p>':''}</div>
-  <p class="desc">수집 시각은 예약 실행 지연이나 할당량에 따라 달라질 수 있습니다.</p></div>
+  <p class="desc">채널 통계는 추천 채널부터 순차적으로 갱신합니다. 수집 시각은 예약 실행 지연이나 할당량에 따라 달라질 수 있습니다.</p></div>
   <section class="panel"><h2>YouTube API 키 설정</h2><p>실시간 검색용 서버 키　<b>${model.api?'등록됨':'미등록'}</b></p><p>실시간 검색과 예약 수집은 별도로 동작합니다. 회원은 키를 입력할 필요가 없습니다.</p>
   ${model.admin?'<div class="hint">검색용 키는 Streamlit Secrets의 [youtube] api_key에, 수집용 키는 GitHub Actions의 YOUTUBE_API_KEY에 등록하세요. 코드와 댓글에 키를 남기지 마세요.</div>':''}
   <button class="act" onclick="go(2)">영상 검색</button></section>`
 }
 function guide(){
   return `<section class="panel copy"><h1>숏파 이용 가이드</h1>
-  <div class="tips"><h3>1. 오늘의 숏파 픽</h3><p>분야를 선택하고 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서는 첫 기록과 최근 기록의 차이를 볼 수 있습니다. 기획 노트에서는 맞춤 제안, 비교형, 퀴즈형 중 하나를 골라 20초 촬영 구성을 편집하고 복사할 수 있습니다. 수정한 내용은 창을 닫기 전에 복사하세요.</p></div>
+  <div class="tips"><h3>1. 오늘의 숏파 픽</h3><p>분야를 선택하고 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서 채널별 최근 영상 최대 30개의 조회수와 선택 영상의 수집 이력을 볼 수 있습니다. 막대를 누르면 정확한 조회수가 표시됩니다. 기획 노트에서는 맞춤 제안, 비교형, 퀴즈형 중 하나를 골라 20초 촬영 구성을 편집하고 복사할 수 있습니다. 수정한 내용은 창을 닫기 전에 복사하세요.</p></div>
   <div class="tips"><h3>2. 채널과 소재 발굴</h3><p>영상 검색에서 수집 자료를 먼저 검색해 보세요. 실시간 검색을 선택하면 YouTube의 최신 검색 결과를 불러옵니다. 3분 이하 영상을 쇼츠 후보로 분류하므로 가로 영상도 포함될 수 있습니다.</p></div>
   <div class="tips"><h3>3. 급상승 영상과 채널 랭킹</h3><p>일평균 조회수 변화는 첫 수집과 최근 수집 사이의 조회수 차이를 경과 일수로 나눈 값입니다. 한 번만 관측된 영상은 증가 속도를 표시하지 않습니다. 같은 이름의 채널은 함께 집계될 수 있습니다.</p></div>
   <div class="tips"><h3>4. 꾸준히 관찰하기</h3><p>북마크 버튼으로 영상을 저장하고 분석 화면에서 채널을 저장하세요. 저장한 채널 소식에서는 숏파가 수집한 영상 중 게시일이 확인된 최근 일주일의 영상을 볼 수 있어요.</p></div>
+  <div class="tips"><h3>5. 그래프와 업로드 패턴</h3><p>채널 통계는 최근 공개 영상 중 확인된 최대 50개가 기준입니다. 주 평균은 첫 게시일과 마지막 게시일 사이의 업로드 간격으로 계산합니다. 3분 이하 비율은 길이를 확인한 영상 기준이며 가로 영상도 포함됩니다. ‘숏파 수집분’은 저장한 영상만 집계합니다. 이 영상 추이는 실제 수집 기록 중 최대 30개를 시간 순서대로 보여 줍니다.</p></div>
   <p class="desc">예전 수집 기록에는 채널 구독자 수, 게시일, 정확한 재생 시간이 없을 수 있습니다. 확인되지 않은 값은 해당 필터에서 제외합니다.</p>
   <button class="act" onclick="go(0)">오늘의 추천 보기</button></section>`
 }
@@ -844,6 +1025,11 @@ window.addEventListener('message',e=>{
   const prev=model.user?.name||model.admin
   const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.active===m.active&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
   ingest(m)
+  if(box.open && $('channelSave')?.dataset?.vid){
+    const item=all.find(row=>row.id===$('channelSave').dataset.vid)
+    if(item) $('channelSave').innerHTML=saver(item)
+    else box.close()
+  }
   const f=m.feedback
   if(pending&&pending!==m.nonce){pending='';clearTimeout(refreshTimer)}
   if(f&&f.id!==notified){
