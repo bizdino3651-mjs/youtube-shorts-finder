@@ -139,6 +139,7 @@ class MembershipTests(unittest.TestCase):
             name = self.db.register("First", self.pw)
             status = dict(name=name, state="approved", active=True, plan="week", expires=end)
             self.assertEqual(self.db.status(name), status)
+            self.assertEqual(self.db.member_status(name), dict(status, trial_start=start, trial_end=end))
             self.assertIn(status, self.db.users())
             self.assertEqual(self.db.payments(), [])
             self.assertEqual(self.db.status(self.a)["state"], "pending")
@@ -172,6 +173,74 @@ class MembershipTests(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT count(*) FROM pass_grants").fetchone()[0], 1)
             extended = self.db.grant("join", "month", "approved", end)
             self.assertEqual(extended, when("2027-02-28 10:00:00"))
+            user = self.db.member_status("join")
+            self.assertEqual((user["trial_start"], user["trial_end"], user["expires"]),
+                             (start, end, extended))
+
+    def upgrade(self):
+        # Recreate the immediately preceding schema without changing the accounts.
+        with self.db._db(True) as db:
+            db.execute("ALTER TABLE members DROP COLUMN trial_due")
+        self.db = Store(self.path)
+
+    def test_legacy_trial_only_on_first_member_visit(self):
+        self.db.set_state(self.a, "approved")
+        self.upgrade()
+        before = dict(name=self.a, state="approved", active=False, expires=0, plan="")
+        self.assertEqual(self.db.status(self.a), before)
+        self.assertEqual(self.db.users(), [before])
+        self.assertFalse(self.db.users(preview=True)[0]["active"])
+        start = when("2028-02-24 23:59:59")
+        end = start + 604800
+        with patch("membership.time.time", return_value=start):
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                visits = list(pool.map(self.db.member_status, [self.a] * 6))
+            expected = dict(before, active=True, plan="week", expires=end,
+                            trial_start=start, trial_end=end)
+            self.assertEqual(visits, [expected] * 6)
+            self.assertEqual(self.db.payments(), [])
+            with self.db._db() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM pass_grants").fetchone()[0], 1)
+        with patch("membership.time.time", return_value=end):
+            self.assertEqual(Store(self.path).member_status(self.a), dict(expected, active=False))
+            extended = self.db.grant(self.a, "year", "approved", end)
+            self.assertEqual(self.db.member_status(self.a), dict(expected, plan="year", expires=extended))
+
+    def test_legacy_trial_exclusions(self):
+        with self.db._db(True) as db:
+            db.executemany("INSERT INTO members(name,salt,digest,rounds,state,expires,created,plan) "
+                           "VALUES(?,X'01',X'02',1,?,?,0,?)",
+                           [("suspended", "suspended", 0, ""), ("expired", "approved", 100, "month"),
+                            ("forever", "approved", 0, "lifetime"), ("paid", "approved", 0, ""),
+                            ("manual", "approved", 0, ""), ("later", "approved", 0, ""),
+                            ("ordered", "approved", 0, "")])
+            db.execute("INSERT INTO payments(name,amount,state,created) VALUES('paid',19900,'confirmed',1)")
+            db.execute("INSERT INTO pass_grants(name,plan,created,previous_state,previous_plan,"
+                       "previous_expires,expires) VALUES('manual','week',1,'approved','',0,604801)")
+        self.upgrade()
+        for name in (self.a, "suspended", "expired", "forever", "paid", "manual"):
+            self.assertEqual(self.db.member_status(name), self.db.status(name))
+            self.db.set_state(name, "approved")
+        self.db.grant("later", "week", "approved", 0)
+        self.db.confirm(self.db.request_payment("ordered"))
+        self.db = Store(self.path)
+        for user in self.db.users():
+            self.assertEqual(self.db.member_status(user["name"]), user)
+        for name in (self.a, "suspended", "paid", "manual"):
+            self.assertFalse(self.db.status(name)["active"])
+
+    def test_legacy_trial_write_failure_is_retryable(self):
+        self.db.set_state(self.a, "approved")
+        self.upgrade()
+        with self.db._db(True) as db:
+            db.execute("CREATE TRIGGER fail_record BEFORE INSERT ON pass_grants "
+                       "BEGIN SELECT RAISE(ABORT, 'ledger error'); END")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "ledger error"):
+            self.db.member_status(self.a)
+        self.assertEqual(self.db.status(self.a)["expires"], 0)
+        with self.db._db(True) as db:
+            db.execute("DROP TRIGGER fail_record")
+        self.assertTrue(self.db.member_status(self.a)["active"])
 
     def test_failed_trial_record_rolls_back_signup(self):
         with self.db._db(True) as db:

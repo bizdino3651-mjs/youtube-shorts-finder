@@ -87,7 +87,7 @@ view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
-service = Service(database(schema_version=2), session, admin, bool(api_key), search)
+service = Service(database(schema_version=3), session, admin, bool(api_key), search)
 rows, preview, latest, timeline = catalog(tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                                      for p in shortdata.files_for(CSV) if p.exists()))
 try:
@@ -105,6 +105,7 @@ model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in time
 model["open_admin"] = st.query_params.get("admin") == "1"
 model["manage_members"] = model["open_admin"] and st.query_params.get("manage") == "1"
 model["open_register"] = st.query_params.get("join") == "1"
+model["open_account"] = st.query_params.get("account") == "1"
 model["open_analysis"] = st.query_params.get("analysis") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
 if service.handle(event, rows):

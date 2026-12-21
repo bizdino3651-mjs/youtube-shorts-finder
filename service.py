@@ -39,7 +39,7 @@ class Service:
     def member(self):
         if self.s.get("name") and self.s.get("until", 0) > time.time():
             try:
-                return self.db.status(self.s["name"])
+                return self.db.member_status(self.s["name"])
             except ValueError:
                 pass
         return None

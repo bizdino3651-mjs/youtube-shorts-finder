@@ -23,13 +23,14 @@ CREATE TABLE IF NOT EXISTS members (
     name TEXT PRIMARY KEY, salt BLOB NOT NULL, digest BLOB NOT NULL, rounds INTEGER NOT NULL,
     state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','approved','suspended')),
     expires INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL,
-    plan TEXT NOT NULL DEFAULT ''
+    plan TEXT NOT NULL DEFAULT '', trial_due INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS pass_grants (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL REFERENCES members(name),
     plan TEXT NOT NULL, created INTEGER NOT NULL, previous_state TEXT NOT NULL,
     previous_plan TEXT NOT NULL, previous_expires INTEGER NOT NULL, expires INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS grants_by_member ON pass_grants(name,id);
 CREATE TABLE IF NOT EXISTS attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER NOT NULL
 );
@@ -47,6 +48,13 @@ CREATE TABLE IF NOT EXISTS favorites (
     name TEXT NOT NULL REFERENCES members(name), video_id TEXT NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY(name,video_id)
 );
+"""
+
+# Check both the upgrade snapshot and the account at the time of its first visit.
+_NEVER_GRANTED = """
+    state='approved' AND plan='' AND expires=0
+    AND NOT EXISTS (SELECT 1 FROM pass_grants WHERE name=members.name)
+    AND NOT EXISTS (SELECT 1 FROM payments WHERE name=members.name AND state='confirmed')
 """
 
 
@@ -97,6 +105,12 @@ def _member(db, name):
     return _status(row, int(time.time()))
 
 
+def _record_trial(db, name, now, expires, source):
+    db.execute("INSERT INTO pass_grants(name,plan,created,previous_state,previous_plan,"
+               "previous_expires,expires) VALUES(?, 'week', ?, ?, '', 0, ?)",
+               (name, now, source, expires))
+
+
 class Store:
     """File-backed SQLite store shared across app sessions on one host."""
 
@@ -107,9 +121,13 @@ class Store:
             db.executescript(_SCHEMA)
         # Use a separate lock since executescript commits the current transaction.
         with self._db(True) as db:
-            if "plan" not in {col["name"] for col in db.execute("PRAGMA table_info(members)")}:
+            columns = {col["name"] for col in db.execute("PRAGMA table_info(members)")}
+            if "plan" not in columns:
                 db.execute("ALTER TABLE members ADD COLUMN plan TEXT NOT NULL DEFAULT ''")
                 db.execute("UPDATE members SET plan='month' WHERE expires>0")
+            if "trial_due" not in columns:
+                db.execute("ALTER TABLE members ADD COLUMN trial_due INTEGER NOT NULL DEFAULT 0")
+                db.execute("UPDATE members SET trial_due=1 WHERE " + _NEVER_GRANTED)
 
     @contextmanager
     def _db(self, write=False):
@@ -141,9 +159,7 @@ class Store:
             except sqlite3.IntegrityError as exc:
                 raise ValueError("이미 사용 중인 아이디입니다.") from exc
             if trial:
-                db.execute("INSERT INTO pass_grants(name,plan,created,previous_state,previous_plan,"
-                           "previous_expires,expires) VALUES(?, 'week', ?, 'new', '', 0, ?)",
-                           (name, now, expires))
+                _record_trial(db, name, now, expires, "new")
         return name
 
     def login(self, name, password):
@@ -169,6 +185,25 @@ class Store:
     def status(self, name):
         with self._db() as db:
             return _member(db, _name(name))
+
+    def member_status(self, name):
+        """Only for an authenticated member viewing their own account."""
+        name = _name(name)
+        with self._db(True) as db:
+            now = int(time.time())
+            expires = _grant_expiry(now, "week")
+            issued = db.execute("UPDATE members SET plan='week',expires=?,trial_due=0 "
+                                "WHERE name=? AND trial_due=1 AND " + _NEVER_GRANTED,
+                                (expires, name)).rowcount
+            if issued:
+                _record_trial(db, name, now, expires, "catchup")
+            user = _member(db, name)
+            trial = db.execute("SELECT created,expires FROM pass_grants WHERE name=? "
+                               "AND plan='week' AND previous_state IN ('new','catchup') "
+                               "ORDER BY id LIMIT 1", (name,)).fetchone()
+            if trial:
+                user.update(trial_start=trial["created"], trial_end=trial["expires"])
+            return user
 
     def users(self, *, preview=False):
         with self._db() as db:

@@ -413,6 +413,48 @@ dialog:has(.insight){width:min(638px,95vw);padding:22px 25px;scrollbar-width:thi
 .memberRow b,.grantDetails b{overflow-wrap:anywhere}
 .memberRow .flex{flex-wrap:wrap;gap:6px}
 .memberRow .passBadge,.grantDetails .passBadge,.memberState .passBadge{margin-left:8px}
+.profile.withPass:has(.trialTag){max-width:305px}
+.trialTag{gap:6px}
+.trialTag time{font-size:11px;line-height:1.25;border-left:1px solid #a7d6c9;padding-left:6px}
+.trialTag.inactive time{border-color:#d8dce6}
+.memberState>.row{flex-wrap:wrap}
+.memberState h2{margin:0;display:flex;align-items:center;min-width:0;flex-wrap:wrap;gap:6px}
+.memberState h2 .passBadge{margin-left:1px}
+.trialDates{margin:17px 0 10px;border-radius:14px;padding:18px 20px;background:#eefaf7;border:1px solid #d0eee7;color:#116253}
+.trialDates.past{background:#f6f7fb;border-color:var(--line);color:#555c76}
+.trialDates h3{display:flex;align-items:center;gap:8px;font-size:16px}
+.trialDates h3 small{margin-left:auto;font-size:12px}
+.trialDates dl{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:13px 0 0}
+.trialDates dl div+div{border-left:1px solid #c9ded9;padding-left:20px}
+.trialDates dt{font-size:12px;font-weight:650;color:#536a68}
+.trialDates dd{margin:3px 0 0;font-variant-numeric:tabular-nums;font-size:20px;font-weight:800;color:#1e3041}
+.trialDates dd small{color:inherit;font-size:15px;font-weight:600}
+.trialDates .trialLabel{font-size:12px;font-weight:650;border-radius:16px;background:#fff;padding:3px 9px}
+.trialRenew{padding:15px 20px}
+.trialRenew summary{cursor:pointer;font-weight:700;color:var(--deep);font-size:14px}
+.trialRenew[open] summary{margin-bottom:16px}
+.trialRenew .panel:last-child,.memberState>p:last-child{margin-bottom:0}
+@media(max-width:1090px){
+ .profile.withPass:has(.trialTag){max-width:235px}
+ .profile .trialTag{flex-direction:column;gap:0;border-radius:10px;padding:4px 10px}
+ .profile .trialTag time{border:none;padding:0;font-size:10.5px;font-weight:600}
+}
+@media(max-width:640px){
+ .profile.withPass:has(.trialTag){max-width:44vw}
+ .trialDates{padding:14px 15px}
+ .trialDates h3{font-size:15px;gap:6px;flex-wrap:wrap}
+ .trialDates h3 small{font-size:11px}
+ .trialDates dl{grid-template-columns:1fr;gap:6px;margin-top:10px}
+ .trialDates dl div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 5px}
+ .trialDates dl div+div{padding:7px 0 0;border-left:0;border-top:1px solid #d1e6df}
+ .trialDates dd{font-size:16px}.trialDates dd small{font-size:13px}
+}
+@media(max-width:390px){
+ header:has(.trialTag){gap:6px;padding-inline:10px}
+ header:has(.trialTag) .searchbar{min-width:46px}
+ .profile .trialTag{padding-inline:6px}
+ .profile.withPass:has(.trialTag){max-width:46vw}
+}
 .noMembers{font-size:14px;text-align:center;color:var(--sub);background:#f8f9fc;padding:27px 12px;border-radius:13px}
 .trialNote{background:#f1efff;color:var(--deep);font-size:14px;font-weight:650;line-height:1.6;border-radius:11px;padding:12px 15px;margin:-3px 0 15px}
 .grantDetails{padding-top:9px}.grantDetails+.hint p{font-size:14px;margin:7px 0 0}
@@ -949,7 +991,7 @@ function home(){
 }
 function access(type='login'){
   const owner=type==='owner', join=type==='register'
-  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v6.3</small>':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v6.4</small>':model.open_account&&!join?'내 이용 기간 확인':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
     ${owner?'':`<div class="seg"><button class="${join?'':'on'}" onclick="access('login')">로그인</button><button class="${join?'on':''}" onclick="access('register')">회원가입</button></div>`}
     ${owner&&!model.configured?'<div class="hint">관리자 비밀번호가 아직 설정되지 않았습니다. 서버 설정을 저장한 후 새로고침해 주세요.</div>':
     `<form id="authform">
@@ -987,14 +1029,43 @@ function deadline(u){
   if(u.plan==='lifetime')return '평생 무료 · 만료일 없음'
   return u.expires?kst(u.expires)+' 만료 (한국 시간)':'이용권 없음'
 }
+function hasTrial(u){
+  return u?.trial_start>0&&u.trial_end>u.trial_start
+}
+function trialOnly(u){
+  return hasTrial(u)&&u.state==='approved'&&u.plan==='week'&&u.expires===u.trial_end
+}
+function trialClock(u,now=serverNow()){
+  return u.trial_end>now?'무료 '+passLeft(u,now):'무료 종료'
+}
+// Format both timestamps in Korea even when the browser uses another time zone.
+function koreanTime(ts,short=false){
+  const iso=new Date(ts*1000).toISOString()
+  const local=new Date((ts+9*3600)*1000).toISOString()
+  const date=local.slice(0,10).replaceAll('-','.')
+  const text=short?date.slice(5)+(ts>serverNow()?'까지':''):date+' <small>'+local.slice(11,16)+'</small>'
+  return `<time datetime="${iso}" title="${esc(kst(ts))} (한국 시간)">${text}</time>`
+}
+function trialPeriod(u){
+  if(!hasTrial(u))return ''
+  const past=u.trial_end<=serverNow()
+  const label=past?'종료':u.state!=='approved'?stateName(u.state):u.plan==='lifetime'?'평생 무료 전환':'이용 중'
+  return `<section class="trialDates${past?' past':''}" aria-label="무료 이용 기간">
+    <h3>7일 무료 이용 기간 <span class="trialLabel">${label}</span><small>한국 시간</small></h3>
+    <dl><div><dt>시작일</dt><dd>${koreanTime(u.trial_start)}</dd></div>
+    <div><dt>종료일</dt><dd>${koreanTime(u.trial_end)}</dd></div></dl></section>`
+}
 function passBadge(u,own=false){
   if(!u)return ''
+  if(own&&trialOnly(u))return `<strong class="passBadge trialTag ${u.active?'':'inactive'}" title="무료 이용 · ${esc(deadline(u))}"><i data-trial-left>${trialClock(u)}</i>${koreanTime(u.trial_end,true)}</strong>`
   return `<strong class="passBadge ${u.active?'':'inactive'}" ${own?'data-left':''} title="${esc(deadline(u))}">${passLeft(u)}</strong>`
 }
 function updateClock(){
   const u=model.user
   if(!u||document.hidden)return
   for(const el of document.querySelectorAll('[data-left]'))el.textContent=passLeft(u)
+  for(const el of document.querySelectorAll('[data-trial-left]'))el.textContent=trialClock(u)
+  if(u.trial_end<=serverNow()&&page===8&&document.querySelector('.trialDates:not(.past)'))render()
   if(u.active&&u.expires&&u.expires<=serverNow()&&!pending&&!box.open)send('refresh')
 }
 setInterval(updateClock,30000)
@@ -1069,11 +1140,11 @@ function account(){
   if(model.admin)return manage()
   const u=model.user, pay=model.payment, waiting=pay?.state==='pending'
   return `<section class="panel memberState"><div class="row"><h2>${u?esc(u.name)+passBadge(u,true):'숏파 회원 계정'}</h2><button class="pill" onclick="send('refresh')">↻ 상태 확인</button></div>
-    ${u?`<div class="hint"><b>${deadline(u)}</b>
-    ${pay?`<p>최근 가상 결제　${stateName(pay.state)} · ${kst(pay.created)}</p>`:''}</div>
-    <p>${u.state==='pending'?'기존 가입 신청을 관리자가 확인하고 있습니다.':u.state==='suspended'?'이용이 정지되었습니다. 관리자에게 문의해 주세요.':u.plan==='lifetime'?'추가 결제나 연장 없이 이용할 수 있습니다.':waiting?'관리자가 가상 결제를 확인하면 이용 기간이 반영됩니다.':auth?'남은 기간은 아이디 옆에서 확인하세요. 기간이 끝나도 자동 결제되지 않습니다.':'계속 이용하려면 이용권을 신청해 주세요.'}</p>`:
+    ${u?`${trialOnly(u)?'':`<div class="hint"><b>${deadline(u)}</b></div>`}${trialPeriod(u)}
+    ${pay?`<p>최근 가상 결제　${stateName(pay.state)} · ${kst(pay.created)}</p>`:''}
+    <p>${u.state==='pending'?'기존 가입 신청을 관리자가 확인하고 있습니다.':u.state==='suspended'?'이용이 정지되었습니다. 관리자에게 문의해 주세요.':u.plan==='lifetime'?'추가 결제나 연장 없이 이용할 수 있습니다.':waiting?'관리자가 가상 결제를 확인하면 이용 기간이 반영됩니다.':auth?(trialOnly(u)?'무료 이용 기간이 끝나도 자동으로 결제되지 않습니다.':'이용 기간이 끝나도 자동으로 결제되지 않습니다.'):'계속 이용하려면 이용권을 신청해 주세요.'}</p>`:
     '<p>신규 회원은 가입 즉시 7일간 무료로 이용할 수 있어요. 자동 결제는 없습니다.</p><div class="flex"><button class="act pink" onclick="access(\'register\')">7일 무료로 시작</button><button class="pill" onclick="access(\'login\')">로그인</button></div>'}</section>
-    ${u?.plan==='lifetime'?'':pricing()}`
+    ${u?.plan==='lifetime'?'':trialOnly(u)&&auth?`<details class="panel trialRenew" ${$('main').querySelector('.trialRenew')?.open?'open':''}><summary>무료 이용 후 연장 안내</summary>${pricing()}</details>`:pricing()}`
 }
 
 function pricing(){
@@ -1154,7 +1225,7 @@ window.addEventListener('message',e=>{
     notified=f.id
     if(f.ok&&['login','register','owner','logout'].includes(f.op)){
       if(box.open)box.close()
-      chosenPass='week';grantRequest=null;page=(m.admin&&m.manage_members||m.user&&!auth)?8:0;pickOffset=cat=mode=0;resetDiscover();window.scrollTo(0,0)
+      chosenPass='week';grantRequest=null;page=(m.admin&&m.manage_members||m.user&&(!auth||m.open_account))?8:0;pickOffset=cat=mode=0;resetDiscover();window.scrollTo(0,0)
     }
     if(f.ok&&f.op==='grant'){
       if(box.open)box.close()
@@ -1164,11 +1235,12 @@ window.addEventListener('message',e=>{
     else if(f.op!=='refresh'||!f.ok)toast(f.message)
   }
   if(prev&&!m.user&&!m.admin && box.open)box.close()
-  if(firstRender&&m.manage_members&&m.admin)page=8
+  if(firstRender&&(m.manage_members&&m.admin||m.open_account&&m.user))page=8
   if(sameView&&!firstRender)return
   render()
   if(firstRender&&m.open_admin&&!m.user&&!m.admin)access('owner')
   else if(firstRender&&m.open_register&&!m.user&&!m.admin)access('register')
+  else if(firstRender&&m.open_account&&!m.user&&!m.admin)access('login')
   else if(firstRender&&m.open_analysis&&page===0){
     // Use only the viewer's accessible rows. Prefer a full, current channel chart.
     const featured=data.filter(a=>a.d<=180&&model.channel_charts?.[observedChannel(a)]?.videos?.length)

@@ -89,6 +89,8 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(data["rows"], ROWS)
         self.assertEqual(data["user"]["plan"], "week")
         end = data["user"]["expires"]
+        self.assertEqual(data["user"]["trial_start"], end - 604800)
+        self.assertEqual(data["user"]["trial_end"], end)
         self.assertLessEqual(start + 604800, end)
         self.assertLessEqual(end, data["server_time"] + 604800)
         self.assertEqual(self.db.payments(), [])
@@ -100,10 +102,34 @@ class ServiceTest(unittest.TestCase):
         self.event(self.member, "logout")
         self.event(self.member, "login", name=self.name, password=self.password)
         self.assertEqual(self.model(self.member)["user"]["expires"], end)
+        self.assertEqual(self.model(self.member)["user"]["trial_start"], end - 604800)
+        self.assertNotIn("trial_start", self.model(self.public))
+        self.assertNotIn("trial_end", self.model(self.public))
         with patch("time.time", return_value=end):
             self.event(self.member, "login", name=self.name, password=self.password)
             self.assert_limited(self.member)
             self.assertEqual(self.model(self.member)["user"]["expires"], end)
+            self.assertEqual(self.model(self.member)["user"]["trial_end"], end)
+
+    def test_trial_dates_survive_extension_and_do_not_transfer_to_another_account(self):
+        self.event(self.member, "register", name=self.name, password=self.password)
+        trial = self.model(self.member)["user"]
+        self.event(self.admin, "grant", name=self.name, plan="month",
+                   expected_state="approved", expected_expires=trial["expires"])
+        current = self.model(self.member)["user"]
+        self.assertEqual(current["trial_start"], trial["trial_start"])
+        self.assertEqual(current["trial_end"], trial["expires"])
+        self.assertGreater(current["expires"], current["trial_end"])
+        self.event(self.member, "logout")
+        self.assertIsNone(self.model(self.member)["user"])
+        name = self.db.register("existing01", self.password, trial=False)
+        self.event(self.admin, "grant", name=name, plan="week",
+                   expected_state="pending", expected_expires=0)
+        self.event(self.member, "login", name=name, password=self.password)
+        another = self.model(self.member)["user"]
+        self.assertTrue(another["active"])
+        self.assertNotIn("trial_start", another)
+        self.assertNotIn("trial_end", another)
 
     def order(self):
         self.register()
