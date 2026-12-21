@@ -13,8 +13,13 @@ def _text(v, limit=128):
     return v
 
 
+ADMIN_MIN_LENGTH = 12
+
+
 def _admin_key(secret):
-    return hashlib.sha256(secret.encode("utf-8")).digest() if len(secret) >= 16 else None
+    if not isinstance(secret, str) or not ADMIN_MIN_LENGTH <= len(secret.strip()) <= 256:
+        return None
+    return hashlib.sha256(secret.encode("utf-8")).digest()
 
 
 class Service:
@@ -48,7 +53,8 @@ class Service:
         active = bool(owner or member and member["active"])
         data = dict(nonce=self.s["nonce"], active=active, admin=owner, configured=bool(self.owner),
                     user=member, api=self.api, rows=rows if active else preview, count=len(rows),
-                    latest=stamp, feedback=self.s.get("feedback"), saved=[], marks={"k": [], "c": []})
+                    latest=stamp, feedback=self.s.get("feedback"), saved=[], marks={"k": [], "c": []},
+                    admin_min=ADMIN_MIN_LENGTH)
         if owner:
             data.update(users=self.db.users(), payments=self.db.payments())
         if member:
@@ -103,7 +109,17 @@ class Service:
             if self.s.get("blocked", 0) > now:
                 raise ValueError("잠시 후 다시 시도해 주세요.")
             password = _text(e.get("password"), 256)
-            if not hmac.compare_digest(hashlib.sha256(password.encode()).digest(), self.owner):
+            # Share the attempt limit between sessions. Member IDs cannot contain @.
+            with self.db._db(True) as db:
+                db.execute("DELETE FROM attempts WHERE name='@owner' AND created<=?", (now - 60,))
+                if db.execute("SELECT count(*) FROM attempts WHERE name='@owner'").fetchone()[0] >= 5:
+                    raise ValueError("관리자 로그인 시도가 많습니다. 1분 후 다시 시도해 주세요.")
+                valid = hmac.compare_digest(hashlib.sha256(password.encode()).digest(), self.owner)
+                if valid:
+                    db.execute("DELETE FROM attempts WHERE name='@owner'")
+                else:
+                    db.execute("INSERT INTO attempts(name,created) VALUES('@owner',?)", (now,))
+            if not valid:
                 self.s["blocked"] = now + 4
                 raise ValueError("관리자 비밀번호를 확인해 주세요.")
             self.reset()

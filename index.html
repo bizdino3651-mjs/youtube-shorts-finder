@@ -132,12 +132,13 @@ function home(){
 }
 function access(type='login'){
   const owner=type==='owner', join=type==='register'
+  const minimum=owner?(model.admin_min||12):10
   box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
     ${owner?'':`<div class="seg"><button class="${join?'':'on'}" onclick="access('login')">로그인</button><button class="${join?'on':''}" onclick="access('register')">회원가입</button></div>`}
-    ${owner&&!model.configured?'<div class="hint">Streamlit Secrets의 [admin] 항목에 16자 이상의 password를 등록한 후 로그인해 주세요.</div>':
+    ${owner&&!model.configured?'<div class="hint">관리자 비밀번호가 아직 설정되지 않았습니다. 서버 설정을 저장한 후 새로고침해 주세요.</div>':
     `<form id="authform">
       ${owner?'':'<label>아이디<input id="uid" autocomplete="username" required minlength="3" maxlength="24" placeholder="한글, 영문, 숫자, 밑줄 3~24자"></label>'}
-      <label>비밀번호<input id="pw" type="password" autocomplete="${join?'new-password':'current-password'}" minlength="${owner?16:10}" maxlength="${owner?256:128}" required placeholder="${owner?16:10}자 이상"></label>
+      <label>비밀번호<input id="pw" type="password" autocomplete="${join?'new-password':'current-password'}" minlength="${minimum}" maxlength="${owner?256:128}" required placeholder="${owner?'관리자 비밀번호':minimum+'자 이상'}"></label>
       ${join?'<label>비밀번호 확인<input id="pw2" type="password" autocomplete="new-password" required></label><p class="desc">테스트용 계정입니다. 다른 곳에서 쓰지 않는 비밀번호를 사용하세요. 서버가 초기화되면 가입 정보가 사라질 수 있습니다.</p>':''}
       <div id="problem" role="alert"></div><button class="act pink">${join?'가입 승인 신청':'로그인'}</button>
     </form>`}
@@ -238,6 +239,7 @@ window.addEventListener('message',e=>{
   if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='streamlit:render')return
   const m=e.data.args?.model
   if(!m||m.nonce===model.nonce)return
+  const firstRender=!model.nonce
   const prev=model.user?.name||model.admin
   const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.active===m.active&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
   ingest(m)
@@ -255,6 +257,7 @@ window.addEventListener('message',e=>{
   if(prev&&!m.user&&!m.admin && box.open)box.close()
   if(sameView)return
   render()
+  if(firstRender&&m.open_admin&&!m.user&&!m.admin)access('owner')
 })
 setInterval(()=>{if(!document.hidden&&!pending&&!box.open&&(model.user||model.admin||page===7||page===0))send('refresh')},120000)
 post('componentReady',{apiVersion:1})

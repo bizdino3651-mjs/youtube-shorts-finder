@@ -206,6 +206,24 @@ class ServiceTest(unittest.TestCase):
         self.event(a, "owner", False, password="wrong")
         self.event(a, "owner", False, password=self.key)
 
+    def test_owner_boundary_and_session_limit(self):
+        key = secrets.token_hex(6)
+        def login_form(secret):
+            return Service(self.db, {}, secret, False, self.search)
+        self.assertFalse(self.model(login_form(key[:-1]))["configured"])
+        self.assertFalse(self.model(login_form(" "*12))["configured"])
+        owner = login_form(key)
+        self.assertFalse(owner.admin())
+        self.event(owner, "owner", password=key)
+        self.assertTrue(owner.admin())
+        self.assertNotIn(key, repr(self.model(owner)))
+        with patch("time.time", return_value=1000):
+            for _ in range(5):
+                self.event(login_form(key), "owner", False, password="incorrect")
+            self.event(login_form(key), "owner", False, password=key)
+        with patch("time.time", return_value=1061):
+            self.event(login_form(key), "owner", password=key)
+
     def test_disabled_search(self):
         self.activate()
         self.member.api = False

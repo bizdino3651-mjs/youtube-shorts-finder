@@ -78,6 +78,7 @@ try:
 except ValueError:
     service.reset()
     model = service.model(rows, preview, latest)
+model["open_admin"] = st.query_params.get("admin") == "1"
 event = view(model=model, default=None, key="finder")
 if service.handle(event, rows):
     st.rerun()
