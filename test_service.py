@@ -245,6 +245,33 @@ class ServiceTest(unittest.TestCase):
         self.event(self.admin, "state", name=self.name, state="approved")
         self.assertTrue(self.model(self.member)["active"])
 
+    def test_custom_extension_is_admin_only_and_scoped_to_one_account(self):
+        self.event(self.member, "register", name=self.name, password=self.password)
+        self.db.register("another_member", self.password)
+        other = self.db.member_status("another_member")
+        before = self.model(self.member)["user"]
+        details = dict(name=self.name, expected_state="approved", expected_expires=before["expires"])
+        for actor in (self.public, self.member):
+            self.event(actor, "grant", False, plan="custom", days=14, **details)
+        self.event(self.admin, "grant", False, plan="custom", **details)
+        for days in (True, "14", 1.0, -1, 0, 3651):
+            self.event(self.admin, "grant", False, plan="custom", days=days, **details)
+        self.event(self.admin, "grant", False, plan="week", days=14, **details)
+        self.event(self.admin, "grant", False, plan="days:14", **details)
+        self.assertEqual(self.model(self.member)["user"], before)
+        issued = self.event(self.admin, "grant", plan="custom", days=14, **details)
+        self.assertIn("14일", self.admin.s["feedback"]["message"])
+        self.assertFalse(self.admin.handle(issued, ROWS))
+        self.event(self.admin, "grant", False, plan="custom", days=14, **details)
+        after = self.model(self.member)["user"]
+        self.assertEqual(after["expires"], before["expires"] + 14 * 86400)
+        self.assertEqual(after["trial_end"], before["trial_end"])
+        self.assertEqual(self.db.member_status("another_member"), other)
+        self.assertEqual(self.db.payments(), [])
+        target = next(u for u in self.model(self.admin)["users"] if u["name"] == self.name)
+        self.assertEqual(set(target["estimates"]), {"week", "month", "year", "lifetime"})
+        self.assertEqual(target["estimates"]["week"], after["expires"] + 7 * 86400)
+
     def test_nonce_replay_ignored(self):
         member = self.member
         nonce = member.s["nonce"]

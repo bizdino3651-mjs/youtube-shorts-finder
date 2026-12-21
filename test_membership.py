@@ -256,6 +256,44 @@ class MembershipTests(unittest.TestCase):
                 self.db.grant(self.a, plan, "pending", 0)
         self.assertEqual(self.db.status(self.a)["state"], "pending")
 
+    def test_custom_days_stack_preserve_trial_and_restart_after_expiry(self):
+        with patch("membership.time.time", return_value=when("2028-02-21 18:15:31")):
+            name = self.db.register("trial_user", self.pw)
+            trial = self.db.member_status(name)
+            start = trial["expires"]
+            end = self.db.grant(name, "custom", "approved", start, days=1)
+            self.assertEqual(end, when("2028-02-29 18:15:31"))
+            self.assertEqual(self.db.member_status(name)["trial_end"], start)
+            with self.assertRaises(ValueError):
+                self.db.grant(name, "custom", "approved", start, days=1)
+        with patch("membership.time.time", return_value=end + 123):
+            renewed = self.db.grant(name, "custom", "approved", end, days=3650)
+            self.assertEqual(renewed, end + 123 + 3650 * 86400)
+            self.assertEqual(self.db.status(name)["plan"], "days:3650")
+            self.assertEqual(self.db.payments(), [])
+            with self.db._db() as db:
+                records = db.execute("SELECT plan,previous_plan,previous_expires,expires "
+                                     "FROM pass_grants WHERE name=? ORDER BY id", (name,)).fetchall()
+            self.assertEqual([tuple(r) for r in records[1:]], [
+                ("days:1", "week", start, end), ("days:3650", "days:1", end, renewed)])
+
+    def test_custom_days_validation_and_ineligible_members(self):
+        for days in (None, True, False, 0, -1, 3651, 1.0, "14", [], {}):
+            with self.subTest(days=days), self.assertRaises(ValueError):
+                self.db.grant(self.a, "custom", "pending", 0, days=days)
+        for plan in ("days:10", "week", "month", "year", "lifetime"):
+            with self.assertRaises(ValueError):
+                self.db.grant(self.a, plan, "pending", 0, days=10)
+        self.assertEqual(self.db.status(self.a)["state"], "pending")
+        self.db.set_state(self.a, "suspended")
+        with self.assertRaises(ValueError):
+            self.db.grant(self.a, "custom", "suspended", 0, days=10)
+        self.db.set_state(self.a, "approved")
+        self.db.grant(self.a, "lifetime", "approved", 0)
+        with self.assertRaises(ValueError):
+            self.db.grant(self.a, "custom", "approved", 0, days=10)
+        self.assertEqual(self.db.status(self.a)["plan"], "lifetime")
+
     def test_grant_calendar_and_expired_pass(self):
         with patch("membership.time.time", return_value=when("2028-01-24 00:01:12")):
             first = self.db.grant(self.a, "week", "pending", 0)

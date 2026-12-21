@@ -217,12 +217,15 @@ class Store:
                         user["estimates"] = {plan: _grant_expiry(start, plan) for plan in _PLANS}
             return users
 
-    def grant(self, name, plan, expected_state, expected_expires):
+    def grant(self, name, plan, expected_state, expected_expires, *, days=None):
         """Approve and issue one pass against the member version the admin saw."""
         if not isinstance(name, str):
             raise ValueError("회원 아이디를 확인해 주세요.")
         name = _name(name)
-        if not isinstance(plan, str) or plan not in _PLANS:
+        if plan == "custom":
+            if type(days) is not int or not 1 <= days <= 3650:
+                raise ValueError("연장 일수는 1일부터 3,650일까지 정수로 입력해 주세요.")
+        elif not isinstance(plan, str) or plan not in _PLANS or days is not None:
             raise ValueError("올바른 이용권을 선택해 주세요.")
         if (expected_state not in _STATES or type(expected_expires) is not int
                 or expected_expires < 0):
@@ -239,7 +242,12 @@ class Store:
                     "SELECT 1 FROM payments WHERE name=? AND state='pending'", (name,)).fetchone():
                 raise ValueError("승인 대기 중인 가상 결제 신청을 먼저 처리해 주세요.")
             now = int(time.time())
-            expires = _grant_expiry(max(now, user["expires"]), plan)
+            start = max(now, user["expires"])
+            if plan == "custom":
+                expires = start + days * 86400
+                plan = f"days:{days}"
+            else:
+                expires = _grant_expiry(start, plan)
             db.execute("UPDATE members SET state='approved',plan=?,expires=? WHERE name=?",
                        (plan, expires, name))
             db.execute("INSERT INTO pass_grants(name,plan,created,previous_state,previous_plan,"

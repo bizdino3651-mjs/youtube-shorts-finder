@@ -278,7 +278,11 @@ class Service:
                 plan = _text(e.get("plan"), 12)
                 state = _text(e.get("expected_state"), 12)
                 expires = e.get("expected_expires")
-                if plan not in PASS_LABELS or type(expires) is not int or expires < 0:
+                if plan == "custom":
+                    days = e.get("days")
+                    self.db.grant(name, plan, state, expires, days=days)
+                    return f"{name}님의 이용 기간을 {days}일 연장했습니다."
+                if plan not in PASS_LABELS or "days" in e or type(expires) is not int or expires < 0:
                     raise ValueError("이용권과 회원의 현재 상태를 확인해 주세요.")
                 self.db.grant(name, plan, state, expires)
                 return f"{name}님에게 {PASS_LABELS[plan]} 이용권을 지급했습니다."

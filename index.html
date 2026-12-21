@@ -407,15 +407,27 @@ dialog:has(.insight){width:min(638px,95vw);padding:22px 25px;scrollbar-width:thi
 .signupOffer p,.memberRow p,.panel .passHelp,.grantDetails p{font-size:13px;line-height:1.65;margin:4px 0 0;color:#606781}
 .offerMark{display:grid;place-items:center;border-radius:13px;background:white;width:43px;height:43px;flex:none}
 .offerMark svg{width:25px;height:25px;fill:var(--accent);stroke:none}
-.passChoices{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 10px}
-.passChoices button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:12px;font-size:15px;background:white;border:1px solid #dde0ed;color:#484e66}
-.passChoices button:hover,.passChoices button[aria-pressed=true]{color:var(--deep);background:#f5f3ff;border-color:var(--accent)}
-.passChoices button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
-.passChoices i{border-radius:50%;width:15px;height:15px;border:1.5px solid #b4b9cd;flex:none}
-.passChoices [aria-pressed=true] i{border:5px solid var(--accent)}
-.memberHeading{font-size:15px;margin:24px 0 12px}.memberHeading b{color:var(--deep);margin-left:4px}
+.memberHeading b{color:var(--deep);margin-left:5px;font-size:14px;background:var(--lilac);border-radius:8px;padding:3px 8px}
+.panel .passHelp{margin:6px 0 18px}
 .memberRow b,.grantDetails b{overflow-wrap:anywhere}
-.memberRow .flex{flex-wrap:wrap;gap:6px}
+.memberRow>div{max-width:100%;min-width:0}
+.memberActions,.extendPass,.grantDays{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.extendPass{min-width:0;margin:0}
+.extendPass select,.grantDays input{width:auto;min-width:0;font-weight:650;font-size:14px;background:#fafaff;color:#383453;padding:0 10px;border-radius:9px;height:40px;margin:0}
+.extendPass select{min-width:112px;cursor:pointer}
+.extendPass select:hover,.grantDays input:hover{border-color:var(--accent)}
+.grantDays{gap:5px;font-size:13px;font-weight:650;color:#535970}
+.grantDays[hidden]{display:none}
+.grantDays input{width:83px;text-align:right}
+.memberActions button{min-height:40px}
+.extendPass .act{min-width:90px}
+.grantDetails{border:1px solid var(--line);padding:15px 16px;border-radius:12px}
+.grantDetails p{margin-top:8px}
+.grantPreview{margin:14px 0;background:#f3f0ff;color:var(--deep);padding:15px 16px;border-radius:12px}
+.grantPreview p{color:#46416a;margin:5px 0 0;font-size:14px}
+.grantPreview time{display:block;color:var(--deep);font-weight:750;font-size:17px}
+.grantConfirm{display:flex;gap:9px;margin-top:15px}
+.grantConfirm .act{flex:1}
 .memberRow .passBadge,.grantDetails .passBadge,.memberState .passBadge{margin-left:8px}
 .profile.withPass:has(.trialTag){max-width:305px}
 .trialTag{gap:6px}
@@ -464,7 +476,7 @@ dialog:has(.insight){width:min(638px,95vw);padding:22px 25px;scrollbar-width:thi
 .grantDetails{padding-top:9px}.grantDetails+.hint p{font-size:14px;margin:7px 0 0}
 dialog .flex .pill{flex-shrink:0}.memberState{overflow-wrap:anywhere}
 @media(max-width:940px){
- .passChoices{grid-template-columns:repeat(2,1fr)}
+ .memberActions{width:100%}
  .profile.withPass{max-width:205px}
 }
 @media(max-width:640px){
@@ -472,12 +484,15 @@ dialog .flex .pill{flex-shrink:0}.memberState{overflow-wrap:anywhere}
  .profile .passBadge{font-size:11px;padding:4px 7px}
  .signupOffer{padding:15px;gap:10px;align-items:flex-start}
  .signupOffer b{font-size:15px}.offerMark{height:32px;width:32px}.offerMark svg{width:19px}
- .passChoices{gap:7px}.passChoices button{min-height:46px;font-size:13px;gap:5px}
- .passChoices i{width:13px;height:13px}
+ .memberActions{gap:7px}
+ .extendPass{flex:1 1 180px;gap:7px}
+ .extendPass select,.extendPass .act{flex:1 1 auto;min-width:80px;font-size:13px;padding:0 9px}
+ .grantDays input{font-size:16px}
+ .extendPass:has(.grantDays:not([hidden])){flex-basis:100%}
 }
 @media(max-width:375px){
  header:has(.withPass) .mobileBrand{display:none}
- .passChoices button{font-size:12px}.passTitle h1{font-size:19px}
+ .passTitle h1{font-size:19px}
  .passTitle .pill{font-size:12px}
 }
 
@@ -803,7 +818,7 @@ function send(op,fields={}){
 }
 function go(n){
   if(!model.user&&!model.admin)return
-  if(n!==8)chosenPass='week'
+  if(n!==8)memberTerms.clear()
   if(box.open)box.close()
   page=n;pickOffset=cat=mode=0;limit=12;resetDiscover();document.body.classList.remove('open');$('pageScroll').scrollTop=0;render()
 }
@@ -1311,8 +1326,9 @@ function access(type='login'){
   if(!box.open)box.showModal()
   box.querySelector('input')?.focus()
 }
-const passes={week:'7일',month:'1개월',year:'1년',lifetime:'평생 무료'}
-let chosenPass='week',grantRequest=null,clockSkew=0
+const passes={week:'7일',month:'1개월',year:'1년',custom:'직접 입력',lifetime:'평생 무료'}
+const memberTerms=new Map()
+let grantRequest=null,clockSkew=0
 function serverNow(){return Math.floor((Date.now()+clockSkew)/1000)}
 function passLeft(u,now=serverNow()){
   if(!u)return ''
@@ -1370,43 +1386,94 @@ function updateClock(){
 }
 setInterval(updateClock,30000)
 document.addEventListener('visibilitychange',updateClock)
-function pickPass(plan){
-  if(!model.admin||!Object.hasOwn(passes,plan))return
-  chosenPass=plan
-  for(const btn of document.querySelectorAll('[data-plan]'))btn.setAttribute('aria-pressed',String(btn.dataset.plan===plan))
-  for(const el of document.querySelectorAll('[data-grant]'))el.textContent=passes[plan]+' 지급'
+function canGrant(u){
+  return model.admin&&u&&u.state!=='suspended'&&u.plan!=='lifetime'
+}
+// Keep unconfirmed choices with the ID even if the server reorders the list.
+function memberTerm(u){
+  return memberTerms.get(u.name)||{plan:'week',days:''}
+}
+function grantAction(u,plan){
+  if(u.state==='pending')return '승인 및 지급'
+  if(plan==='lifetime')return '평생 무료 전환'
+  return u.expires?'기간 연장':'이용권 지급'
+}
+function pickPass(i,plan){
+  const u=model.admin&&model.users[i]
+  if(!canGrant(u)||!Object.hasOwn(passes,plan))return
+  const custom=plan==='custom'
+  memberTerms.set(u.name,{...memberTerm(u),plan})
+  $('daysWrap'+i).hidden=!custom
+  $('grantDays'+i).disabled=!custom
+  $('grantAction'+i).textContent=grantAction(u,plan)
+  if(custom)$('grantDays'+i).focus?.()
+}
+function enterDays(i,value){
+  const u=model.admin&&model.users[i]
+  if(canGrant(u)&&memberTerm(u).plan==='custom')memberTerms.set(u.name,{plan:'custom',days:value})
 }
 function reviewGrant(i){
   const u=model.admin&&model.users[i]
-  if(!u||u.state==='suspended'||u.plan==='lifetime'||pending)return
-  const plan=chosenPass,forever=plan==='lifetime',estimated=u.estimates?.[plan]
+  if(!canGrant(u)||pending||box.open)return
+  const {plan,days}=memberTerm(u)
+  if(!Object.hasOwn(passes,plan))return
+  const custom=plan==='custom',forever=plan==='lifetime'
+  if(custom&&(!/^\d{1,4}$/.test(days)||Number(days)<1||Number(days)>3650)){
+    toast('연장할 일수를 1일에서 3,650일 사이의 정수로 입력해 주세요.')
+    $('grantDays'+i).focus?.()
+    return
+  }
+  const now=serverNow(),base=Math.max(now,u.expires)
+  const estimated=custom?base+Number(days)*86400:u.estimates?.[plan]
+  const label=custom?Number(days).toLocaleString('ko-KR')+'일':passes[plan]
+  const action=grantAction(u,plan)
   grantRequest={name:u.name,plan,expected_state:u.state,expected_expires:u.expires}
-  box.innerHTML=`<div class="row"><h2>이용권 지급 확인</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
-    <div class="grantDetails"><b>${esc(u.name)}</b>${passBadge(u)}<p>현재　${deadline(u)}</p></div>
-    <div class="hint"><b>${passes[plan]} 이용권</b><p>${forever?'만료일 없이 무료로 이용합니다. 지급 후 기간제 이용권으로 변경할 수 없습니다.':estimated?'예상 만료일　'+kst(estimated)+' (한국 시간)':'지급 시점부터 적용합니다.'}</p></div>
-    <p class="desc">${u.state==='pending'?'지급과 동시에 가입이 승인됩니다. ':''}${!forever&&u.expires>serverNow()?'남은 기간에 이어서 연장합니다. ':''}회원에게 비용이 청구되지 않습니다.</p>
-    <div id="problem" role="alert"></div><div class="flex"><button class="pill" onclick="box.close()">취소</button>
-    <button class="act" onclick="submitGrant()">${passes[plan]} 지급 확정</button></div>`
+  if(custom)grantRequest.days=Number(days)
+  box.innerHTML=`<div class="row"><h2>${action} 확인</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+    <div class="grantDetails"><b>${esc(u.name)}</b>${passBadge(u)}
+      <p>현재 만료일　${u.expires?kst(u.expires):'없음'}</p></div>
+    <div class="grantPreview"><b>${forever?'평생 무료 이용권':label+(u.expires?' 연장':' 이용권')}</b>
+      ${forever?'<p>만료일 없이 무료로 이용합니다. 확정하면 기간제 이용권으로 되돌릴 수 없습니다.</p>':
+        `<p>예상 만료일 (한국 시간)${estimated?koreanTime(estimated):'　확정 시 계산됩니다.'}</p>`}
+    </div>
+    <p class="desc">${u.state==='pending'?'확정과 동시에 가입이 승인됩니다. ':''}${forever?'':u.expires>now?'현재 만료일부터 이어서 연장합니다. ':'확정한 시점부터 적용합니다. '}회원에게 비용이 청구되지 않습니다.</p>
+    <div id="problem" role="alert"></div>
+    <div class="grantConfirm"><button class="pill" onclick="box.close()">취소</button>
+    <button class="act" onclick="submitGrant()">${forever?'평생 무료 전환':label+(u.expires?' 연장':' 지급')} 확정</button></div>`
   box.showModal()
+  box.scrollTop=0
 }
 function submitGrant(){
-  if(model.admin&&box.open&&grantRequest&&!pending)send('grant',grantRequest)
+  if(!model.admin||!box.open||!grantRequest||pending)return
+  const u=model.users.find(x=>x.name===grantRequest.name)
+  if(!canGrant(u)||u.state!==grantRequest.expected_state||u.expires!==grantRequest.expected_expires){
+    $('problem').textContent='회원 정보가 바뀌었습니다. 창을 닫고 다시 확인해 주세요.'
+    return
+  }
+  send('grant',grantRequest)
 }
 function memberRow(u,i){
-  const suspended=u.state==='suspended'
-  return `<div class="row memberRow"><div><b>${esc(u.name)}</b>${passBadge(u)}
+  const suspended=u.state==='suspended',id=esc(u.name)
+  const {plan,days}=memberTerm(u),custom=plan==='custom'
+  return `<div class="row memberRow"><div><b>${id}</b>${passBadge(u)}
     <p>${deadline(u)}</p></div>
-    <div class="flex">${!suspended&&u.plan!=='lifetime'?`<button class="act" onclick="reviewGrant(${i})">${u.state==='pending'?'승인 및 ':''}<span data-grant>${passes[chosenPass]} 지급</span></button>`:''}
+    <div class="memberActions">${canGrant(u)?`<form class="extendPass" aria-label="${id} 이용 기간" onsubmit="event.preventDefault();reviewGrant(${i})">
+      <select aria-label="${id} 연장 기간" onchange="pickPass(${i},this.value)">
+        ${Object.entries(passes).map(([key,label])=>`<option value="${key}"${key===plan?' selected':''}>${label}</option>`).join('')}
+      </select>
+      <label class="grantDays" id="daysWrap${i}" ${custom?'':'hidden'}>
+        <input id="grantDays${i}" aria-label="${id} 연장 일수" type="number" inputmode="numeric" min="1" max="3650" step="1" required ${custom?'':'disabled'}
+          placeholder="일수" value="${esc(days)}" oninput="enterDays(${i},this.value)">일</label>
+      <button type="submit" class="act" id="grantAction${i}">${grantAction(u,plan)}</button>
+    </form>`:''}
     ${u.state!=='approved'?`<button class="pill" onclick="send('state',{name:model.users[${i}].name,state:'approved'})">${suspended?'정지 해제':'가입만 승인'}</button>`:''}
     ${!suspended?`<button class="pill" onclick="send('state',{name:model.users[${i}].name,state:'suspended'})">이용 정지</button>`:''}</div></div>`
 }
 function manage(){
   return `<div class="row passTitle"><h1>회원 및 이용권 관리</h1><button class="pill" onclick="send('refresh')">새로고침</button></div>
   <div class="signupOffer"><div class="offerMark">${spark}</div><div><b>신규 회원은 가입 즉시 7일 무료</b><p>관리자 승인 없이 바로 시작합니다. 무료 기간이 끝나도 자동 결제되지 않습니다.</p></div></div>
-  <section class="panel entries"><h2>회원별 이용권 지급</h2>
-  <div class="passChoices" role="group" aria-label="지급할 이용권 선택">${Object.entries(passes).map(([plan,label])=>`<button data-plan="${plan}" aria-pressed="${chosenPass===plan}" onclick="pickPass('${plan}')"><i aria-hidden="true"></i>${label} 이용권</button>`).join('')}</div>
-  <p class="passHelp">이용권을 선택한 뒤 회원 옆의 지급 버튼을 누르세요. 남은 기간에 이어서 연장됩니다.</p>
-  <h3 class="memberHeading">회원 목록 <b>${model.users.length}명</b></h3>
+  <section class="panel entries"><h2 class="memberHeading">회원별 이용 기간 관리 <b>${model.users.length}명</b></h2>
+  <p class="passHelp">아이디 옆에서 기간을 선택하세요. 이용 중이면 만료일부터, 만료됐으면 확정한 시점부터 연장됩니다.</p>
   ${model.users.map(memberRow).join('')||'<div class="noMembers">아직 가입한 회원이 없습니다.</div>'}</section>
   <p class="desc">테스트 환경에서는 실제 청구가 없습니다. 서버 초기화 시 회원 정보와 이용권 기록이 사라질 수 있습니다.</p>
   <section class="panel entries"><h2>가상 결제 내역</h2>${model.payments.map(p=>`<div class="row"><div><b>${esc(p.name)}</b>　19,900원 · ${stateName(p.state)}<br><small>신청　${kst(p.created)} ${p.expires?' · 만료 '+kst(p.expires):''}</small></div>
@@ -1635,16 +1702,18 @@ window.addEventListener('message',e=>{
     notified=f.id
     if(f.ok&&['login','register','owner','logout'].includes(f.op)){
       if(box.open)box.close()
-      chosenPass='week';grantRequest=null;page=(m.admin&&m.manage_members||m.user&&(!auth||m.open_account))?8:0;pickOffset=cat=mode=0;resetDiscover();$('pageScroll').scrollTop=0
+      memberTerms.clear();grantRequest=null;page=(m.admin&&m.manage_members||m.user&&(!auth||m.open_account))?8:0;pickOffset=cat=mode=0;resetDiscover();$('pageScroll').scrollTop=0
     }
     if(f.ok&&f.op==='grant'){
       if(box.open)box.close()
-      grantRequest=null;chosenPass='week'
+      if(grantRequest)memberTerms.delete(grantRequest.name)
+      grantRequest=null
     }
     if(!f.ok&&box.open&&$('problem'))$('problem').textContent=f.message
     else if((f.op!=='refresh'||!f.ok)&&!(f.op==='login'&&!f.ok&&!m.user&&!m.admin))toast(f.message)
   }
   if(prev&&prev!==(m.user?.name||m.admin)){
+    memberTerms.clear();grantRequest=null
     if($('topQuery'))$('topQuery').value=''
     if(box.open)box.close()
     resetDiscover()
