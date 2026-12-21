@@ -70,6 +70,7 @@ main{margin-left:var(--side);padding:calc(var(--bar) + 25px) var(--pad) 58px;min
 .primary,.act{padding:10px 17px;font-size:14px;font-weight:700}
 .primary{width:100%}
 .act:hover,.primary:hover,.chip.on:hover{background:var(--deep)}
+aside .closeRail{display:none}
 header .act{padding:8px 14px;font-size:13px}
 .profile{display:flex;align-items:center;gap:6px;color:#373a52;max-width:145px;font-size:13px}
 .profile svg{color:var(--deep);width:17px}
@@ -140,7 +141,7 @@ dialog h2 small{font-size:11px;font-weight:700;background:#f2efff;color:var(--de
 .pick:hover{box-shadow:0 7px 24px #28205411;transform:translateY(-2px)}
 .cover{aspect-ratio: .795;position:relative;background:#28294b;overflow:hidden;isolation:isolate;color:white}
 .cover img,.sidepic img,.resultThumb img,.noteSource img,.trendThumb img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
-.cover img{z-index:-2;transform:scale(1.42);transition:transform .35s}
+.cover img{z-index:-2;transform:scale(1.42);transform-origin:center 26%;transition:transform .35s}
 .cover:hover img{transform:scale(1.47)}
 .cover:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#0e092b7d 0%,transparent 28%,transparent 42%,#0907178c 67%,#070618f0 100%);pointer-events:none;z-index:-1}
 .cover .place{position:absolute;top:13px;left:14px;font:italic 900 29px/1 Arial,sans-serif;letter-spacing:-1.4px;text-shadow:0 1px 6px #0e092b3d;pointer-events:none}
@@ -175,13 +176,13 @@ dialog h2 small{font-size:11px;font-weight:700;background:#f2efff;color:var(--de
 .pulseTitle h2 svg{color:var(--accent);stroke-width:2;width:20px;height:20px}
 .pulseTitle .subtle{font-size:12px;gap:1px;font-weight:550}
 .pulse .basis{font-size:12px;color:#7c8196;margin:2px 0 10px}
-.pulseRow{display:grid;flex:1;grid-template-columns:15px 42px minmax(0,1fr);gap:11px;text-align:left;align-items:center;min-height:55px;padding:9px 0;border-top:1px solid #eff0f6}
+.pulseRow{display:grid;flex:1;grid-template-columns:15px 42px minmax(0,1fr);gap:11px;text-align:left;align-items:center;min-height:51px;padding:5px 0;border-top:1px solid #eff0f6}
 .pulseRow:first-of-type{border-top:0}
 .pulseRow:hover .miniTitle,.listLink:hover{color:var(--deep)}
 .pulseRow>strong{font:700 15px Arial;letter-spacing:-.6px;text-align:center;color:#8f93a6}
 .pulseRow:nth-of-type(-n+3)>strong{color:var(--accent)}
 .sidepic,.trendThumb,.resultThumb{border-radius:8px;overflow:hidden;position:relative;background:#eceafc;display:block}
-.sidepic{width:42px;height:50px}
+.sidepic{width:42px;height:44px}
 .sidepic img,.trendThumb img{transform:scale(1.51)}
 .pulseRow span{min-width:0}
 .pulseRow .miniTitle{display:block;font-weight:700;font-size:13px}
@@ -219,6 +220,7 @@ dialog:has(.planningTop){width:min(540px,94vw)}
 .noteSource .trendThumb{width:43px;height:54px}
 .noteSource small{display:block;font-size:12px;margin-top:3px}
 .noteSource:hover{color:var(--deep)}
+.planTabs{margin:14px 0 0;display:flex;gap:7px}.planTabs button{flex:1;font-size:12px;padding:7px;border-radius:9px}.planTabs[hidden]{display:none}
 .quote{border-radius:13px;padding:16px 18px;background:#f2efff;font-size:17px;font-weight:750;margin:15px 0 7px;color:#31256a}
 .quote small{font-size:12px;color:var(--deep);display:block;margin-bottom:4px;font-weight:750}
 .beat{display:grid;grid-template-columns:66px 1fr;align-items:baseline;gap:10px;font-size:13.5px;padding:12px 0;border-bottom:1px solid var(--line);color:#51576e}
@@ -237,10 +239,15 @@ dialog:has(.planningTop){width:min(540px,94vw)}
 .detail{font-size:14px;line-height:1.65;margin:12px 0}
 .detail strong{color:var(--text)}
 .previewNote{background:#edeafe;color:#4932a9;margin-top:20px;font-size:14px;padding:16px 18px;border-radius:13px}
+@media(max-height:790px){
+ nav{padding-block:3px 8px}
+ nav label,nav label:first-child{margin:13px 13px 6px}
+ nav button{min-height:38px;padding-block:8px;margin-bottom:1px}
+}
 @media(min-width:1500px){
  :root{--side:232px;--bar:74px}
  nav button{font-size:15px;min-height:46px}
- .trio,.featured{gap:21px}.pulse{padding:22px 24px 12px}.pulseRow{grid-template-columns:18px 53px 1fr;gap:13px}.sidepic{width:53px;height:63px}
+ .trio,.featured{gap:21px}.pulse{padding:22px 24px 12px}.pulseRow{grid-template-columns:18px 53px 1fr;gap:13px}.sidepic{width:53px;height:54px}
  .pulseRow .miniTitle{font-size:15px}.pulseRow .miniScore{font-size:13px}.pulseTitle h2{font-size:19px}
  .hero{min-height:170px;padding:28px 34px}.hero p{font-size:15px}.pickMeasures{padding:16px 16px 13px}.pickFoot{padding:0 16px 16px}
 }
@@ -249,7 +256,7 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  nav{padding-inline:11px}nav button{font-size:13.5px;gap:9px}.logo{padding-left:19px}
  .featured{gap:14px;grid-template-columns:minmax(0,2.4fr) minmax(245px,1fr)}
  .trio{gap:12px}.pickFoot{padding:0 9px 10px;gap:5px}.pickMeasures{padding:12px 9px 10px;gap:3px}.pickFoot button{font-size:12px;gap:4px}.audience{font-size:13px}
- .pulse{padding:13px 15px 7px}.pulseRow{gap:8px;grid-template-columns:13px 36px 1fr;padding:7px 0}.sidepic{width:36px;height:44px}
+ .pulse{padding:13px 15px 7px}.pulseRow{gap:8px;grid-template-columns:13px 36px 1fr;padding:4px 0}.sidepic{width:36px;height:40px}
  .pulseTitle h2{font-size:16px}.pulse .basis{margin:0 0 6px}
  .coverLink{padding:13px}.pickFilter{gap:5px}.pickFilter .chip{font-size:12.5px;padding:7px 12px}
 }
@@ -262,7 +269,7 @@ dialog:has(.planningTop){width:min(540px,94vw)}
 @media(max-width:980px){
  :root{--bar:61px}
  aside{transform:translateX(-101%);width:234px;visibility:hidden}body.open aside{transform:none;visibility:visible;box-shadow:0 0 0 110vw #17133066}
- header{left:0;gap:12px}main{margin:0;padding-top:calc(var(--bar) + 18px)}#burger,.mobileBrand,.closeRail{display:flex;align-items:center;justify-content:center;gap:5px}
+ header{left:0;gap:12px}main{margin:0;padding-top:calc(var(--bar) + 18px)}#burger,.mobileBrand,aside .closeRail{display:flex;align-items:center;justify-content:center;gap:5px}
  .closeRail{position:absolute;right:10px;top:14px}.mobileBrand b{font-size:21px}.mobileBrand svg{width:28px;height:32px}.mobileBrand{white-space:nowrap;margin-right:7px}
  .sync b{display:none}.searchbar{max-width:350px}.sync{font-size:12px}.sep{margin:0 2px}
  .types{gap:8px}.trendWrap{gap:10px}.trendItem{padding:11px}.trendThumb{width:44px;height:56px}
@@ -380,7 +387,7 @@ function ingest(m){
   for(let s of m.saved)if(!all.some(a=>a.id===s.video_id)){
     mapRow([s.video_id,s.title,s.channel_title,s.view_count,0,s.timestamp,s.timestamp,s.view_count,s.keyword,null,'',s.like_count,s.comment_count,'',''])
   }
-for(let g of groups.values()){let vs=g.map(a=>a.v).sort((a,b)=>a-b),med=vs[Math.floor(vs.length/2)];for(let a of g){a.med=med;a.n=auth?g.length:0;a.rank=(/[가-힣]/.test(a.t)?3:0)+(/추천템|애착템|꿀템|내돈내산|최애템|쇼핑|화장품|뷰티|립밤|왓츠인/.test(a.t)?2:0)+Math.log10(1+a.v)+Math.log10(1+Math.max(0,a.speed||0))+(g.length>=3?Math.min(2,Math.log10((a.v+1)/(med+1))):0)-Math.min(4,(recent-date(a.last))/864e5/7)}}
+for(let g of groups.values()){let vs=g.map(a=>a.v).sort((a,b)=>a-b),med=(vs[Math.floor((vs.length-1)/2)]+vs[Math.floor(vs.length/2)])/2;for(let a of g){a.med=med;a.n=auth?g.length:0;a.rank=(a.d>0&&a.d<=180?1.5:0)+(/[가-힣]/.test(a.t)?3:0)+(/추천템|애착템|꿀템|내돈내산|최애템|쇼핑|화장품|뷰티|립밤|왓츠인/.test(a.t)?2:0)+Math.log10(1+a.v)+Math.log10(1+Math.max(0,a.speed||0))+(g.length>=3?Math.min(2,Math.log10((a.v+1)/(med+1))):0)-Math.min(4,(recent-date(a.last))/864e5/7)}}
 }
 function post(type,extra={}){window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...extra},location.origin)}
 function toast(msg,wait=3600){
@@ -519,11 +526,11 @@ function makePlan(a){
       '평소 방법과 단계를 바꾼 방법을 같은 속도로 나란히 보여줘요.',
       '결과를 비교하고 어느 상황에서 더 편했는지 짚어요.',
       '처음 멈췄던 동작으로 화면을 맞춰요.')
-    default:return plan('한 컷 퀴즈','이 한 장면, 어디까지 맞힐 수 있나요?',
-      '“'+subject+'”에서 떠오른 소재를 직접 촬영하고 일부만 확대해요.',
-      '전체 모습은 숨긴 채 주변 소리와 다른 각도의 컷을 단서로 줘요.',
-      '화면을 넓혀 정답을 보여주고 첫 단서가 어디에 있었는지 짚어요.',
-      '표시한 곳을 다시 확대해 첫 장면으로 이어요.')
+    default:return plan('거꾸로 보는 과정','이 장면, 시작은 어땠을까요?',
+      '“'+subject+'”에서 떠오른 소재로 직접 찍은 완성 장면을 먼저 보여줘요.',
+      '완성 직전부터 준비 단계까지, 손동작이 바뀌는 지점마다 시간을 거슬러 올라가요.',
+      '준비가 끝난 순간부터 마지막까지 세 컷으로 빠르게 다시 보여줘요.',
+      '완성 장면에 닿기 직전에 잘라 첫 컷으로 넘겨요.')
   }
 }
 function modalHead(a,title,id){
@@ -538,17 +545,40 @@ function analyze(i){
     <div class="nums">${[[a.first,a.old],[a.last,a.v]].map(([ts,v],j)=>`<div><small>${j?'최근':'첫'} 수집 조회수</small>
       <b>${num(v)}회</b><time>${esc(ts||'기록 없음')}</time></div>`).join('')}</div>
     <div class="hint">${why(a)}</div><p class="detail">${compare(a)}</p>
-    ${a.pub?`<p class="detail">게시일 ${esc(a.pub.slice(0,10))} · 좋아요 ${num(a.likes)}개 · 댓글 ${num(a.comments)}개</p>`:''}
+    ${a.pub?`<p class="detail">게시일 ${esc(a.pub.slice(0,10))}${a.likes!=null?' · 좋아요 '+num(a.likes)+'개':''}${a.comments!=null?' · 댓글 '+num(a.comments)+'개':''}</p>`:''}
     <div class="flex">${saver(a)}<button class="mini" onclick="box.close();chan(${i})">채널 영상 보기${icon(12)}</button></div>
     <div class="planFoot"><a class="mini" href="${esc(link(a))}" target="_blank" rel="noopener">원본 보기${icon(22)}</a><button class="act" onclick="plan(${i})">${icon(17)}기획 노트 열기</button></div>`
   if(!box.open)box.showModal()
   box.scrollTop=0
 }
-function plan(i){
+function ideaVariant(a,variant){
+  if(variant===0)return makePlan(a)
+  const words=(a.t.split('#')[0]||a.k||a.t).replace(/https?:\/\/\S+|^\d{6,8}\s+/g,'').trim().split(/\s+/)
+  const subject=words.slice(0,4).join(' ').slice(0,25)||'이 주제'
+  const quiz=variant===2
+  const lines=quiz?[
+    `‘${subject}’에서 떠올린 장면의 일부만 직접 찍어 보여줘요.`,
+    '소리와 움직임을 단서로 하나씩 공개해요. 정답을 보여 주기 전 한 박자 멈춰요.',
+    '한 걸음 물러서 전체를 보여 주고, 처음 나온 단서를 다시 짚어요.'
+  ]:[
+    `‘${subject}’을 소재로 두 장면을 찍고 가장 다른 순간을 나란히 보여줘요.`,
+    '카메라 위치는 고정하고 동작이나 소품 하나만 바꿔 A와 B를 차례로 보여줘요.',
+    '바꾼 부분을 확대하고 어느 쪽이 더 나았는지 한 문장으로 설명해요.'
+  ]
+  return {
+    theme:quiz?'반전 퀴즈':'두 장면 비교',
+    hook:quiz?'지금 보이는 것만으로 맞힐 수 있나요?':'딱 하나만 바꿨어요. A와 B, 차이가 보이세요?',
+    scenes:lines.map((body,j)=>({title:['첫 장면','전개','마무리'][j],time:['0–3초','3–13초','13–20초'][j],body})),
+    ending:quiz?'첫 단서에 가까이 다가가며 시작 화면으로 이어요.':'다시 두 장면을 나란히 놓고 첫 질문으로 돌아가요.'
+  }
+}
+
+function plan(i,variant=0){
   const a=all[i];if(!a)return
-  const p=makePlan(a)
+  const p=ideaVariant(a,variant)
   const draft=['숏파 기획 노트 · '+p.theme+' · 20초','참고 영상  '+a.t,'출처  '+a.c+'  '+link(a),'','첫 대사  '+p.hook,'',...p.scenes.map(b=>`${b.time}  ${b.title}\n${b.body}\n`),'루프  '+p.ending].join('\n')
   box.innerHTML=`${modalHead(a,'기획 노트',17)}<div id="idea">
+    <div class="planTabs" role="group" aria-label="촬영 구성 선택">${['맞춤 제안','비교형','퀴즈형'].map((name,n)=>`<button class="chip ${variant===n?'on':''}" aria-pressed="${variant===n}" onclick="plan(${i},${n})">${name}</button>`).join('')}</div>
     <div class="quote"><small>${esc(p.theme)} · 첫 3초 대사</small>“${esc(p.hook)}”</div>
     ${p.scenes.map(b=>`<div class="beat"><b>${esc(b.time)}</b><div><strong>${esc(b.title)}</strong>${esc(b.body)}</div></div>`).join('')}
     <div class="beat loop"><b>루프</b><div>${esc(p.ending)}</div></div>
@@ -668,7 +698,7 @@ function home(){
   if(pickOffset>=matched.length)pickOffset=0
   const rows=matched.slice(pickOffset,pickOffset+3)
   if(rows.length<3&&pickOffset)rows.push(...matched.slice(0,3-rows.length))
-  const caption=mode?'3분을 넘는 영상을 조회수 순으로 골랐어요.':auth?'조회수와 상승세를 바탕으로 오늘 참고할 쇼츠를 골랐어요.':'서로 다른 채널의 쇼츠를 보고 나만의 기획을 시작하세요.'
+  const caption=mode?'3분을 넘는 영상을 조회수 순으로 골랐어요.':auth?'조회수와 상승세, 영상 길이를 살펴 오늘의 쇼츠를 골랐어요.':'서로 다른 채널의 쇼츠를 보고 나만의 기획을 시작하세요.'
   return `<section class="hero">${waveArt}<div class="today">${icon(11)}${day}</div>
       <h1>오늘의 숏파 픽${spark}</h1><p>${caption}</p></section>
     ${pickBar(matched.length)}
@@ -764,7 +794,7 @@ function settings(){
 }
 function guide(){
   return `<section class="panel copy"><h1>숏파 이용 가이드</h1>
-  <div class="tips"><h3>1. 오늘의 숏파 픽</h3><p>분야를 선택하고 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서는 첫 기록과 최근 기록의 차이를 볼 수 있습니다. 기획 노트에서는 제목과 키워드로 제안한 20초 촬영 구성을 편집하고 복사할 수 있습니다. 수정한 내용은 창을 닫기 전에 복사하세요.</p></div>
+  <div class="tips"><h3>1. 오늘의 숏파 픽</h3><p>분야를 선택하고 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서는 첫 기록과 최근 기록의 차이를 볼 수 있습니다. 기획 노트에서는 맞춤 제안, 비교형, 퀴즈형 중 하나를 골라 20초 촬영 구성을 편집하고 복사할 수 있습니다. 수정한 내용은 창을 닫기 전에 복사하세요.</p></div>
   <div class="tips"><h3>2. 채널과 소재 발굴</h3><p>영상 검색에서 수집 자료를 먼저 검색해 보세요. 실시간 검색을 선택하면 YouTube의 최신 검색 결과를 불러옵니다. 3분 이하 영상을 쇼츠 후보로 분류하므로 가로 영상도 포함될 수 있습니다.</p></div>
   <div class="tips"><h3>3. 급상승 영상과 채널 랭킹</h3><p>일평균 조회수 변화는 첫 수집과 최근 수집 사이의 조회수 차이를 경과 일수로 나눈 값입니다. 한 번만 관측된 영상은 증가 속도를 표시하지 않습니다. 같은 이름의 채널은 함께 집계될 수 있습니다.</p></div>
   <div class="tips"><h3>4. 꾸준히 관찰하기</h3><p>북마크 버튼으로 영상을 저장하고 분석 화면에서 채널을 저장하세요. 저장한 채널 소식에서는 숏파가 수집한 영상 중 게시일이 확인된 최근 일주일의 영상을 볼 수 있어요.</p></div>
