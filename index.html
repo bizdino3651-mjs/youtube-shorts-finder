@@ -21,8 +21,8 @@ small,.muted,.desc{font-size:13px;color:var(--sub);font-weight:500}
 .row,footer{justify-content:space-between}
 .flex{flex-wrap:wrap;gap:8px}
 .right{margin-left:auto}
-aside,header{background:white;position:fixed;top:0;z-index:3}
-aside{left:0;width:var(--side);bottom:0;border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:4}
+aside,header{background:white;top:0;z-index:3}
+aside{position:fixed;left:0;width:var(--side);bottom:0;border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:4}
 .logo{height:var(--bar);min-height:var(--bar);padding-left:24px;text-align:left;width:100%;gap:9px}
 .logo svg,.mobileBrand svg,.brandMark{width:34px;height:36px;stroke:none}
 .logo b,.mobileBrand b{font-size:25px;letter-spacing:-1.8px;font-weight:1000}
@@ -42,7 +42,12 @@ footer{border-top:1px solid var(--line);padding:10px 13px}
 .role small{font-size:11px}
 .avatar,.appbar i,.hero-symbol{display:inline-grid;place-items:center;flex-shrink:0;color:var(--deep);background:var(--lilac);border-radius:50%;width:34px;height:34px;font-size:14px;font-weight:800}
 .railuser>svg{color:var(--sub);width:16px}
-header{height:var(--bar);left:var(--side);right:0;line-height:1.3;border-bottom:1px solid var(--line);padding:0 var(--pad);gap:18px}
+/* The sticky bar and the banner share the same scrollport, gutters and width. */
+header,main{margin-left:var(--side);padding-inline:var(--pad)}
+header{position:sticky;height:var(--bar);line-height:1.3;border-bottom:1px solid var(--line);gap:18px}
+.headerInner{display:flex;align-items:center;gap:inherit;min-width:0}
+.headerInner .right,.headerInner .profile{min-width:0}
+.headerInner .iconBtn{flex:none}
 .searchbar{flex:1;max-width:430px;min-width:70px;padding:0 13px;height:39px;background:#f5f6fa;border:1px solid #edeef5;border-radius:11px;color:var(--sub);gap:9px}
 .searchbar:focus-within{background:#fff;border-color:#9786f9;box-shadow:0 0 0 3px var(--lilac)}
 .searchbar input{flex:1;width:0;min-width:0;font-size:14px;margin:0;padding:0;border:0;background:none;outline:none;letter-spacing:-.3px;font-weight:500;color:var(--text)}
@@ -56,8 +61,8 @@ kbd{border:1px solid #e0e2ed;background:white;color:#82879c;padding:1px 6px;bord
 .sync b{font-weight:750;color:#454c62}
 .sep{width:1px;height:20px;background:#e7e8f0;margin:0 8px}
 .mobileBrand,#burger,.closeRail{display:none}
-main{margin-left:var(--side);padding:calc(var(--bar) + 25px) var(--pad) 58px;min-height:100vh}
-.home,.wide{width:100%;max-width:1180px;margin:0 auto 0 0}
+main{padding-block:25px 58px;min-height:calc(100vh - var(--bar))}
+.headerInner,.home,.wide{width:100%;max-width:1180px;margin:0 auto 0 0}
 .wide.narrow{max-width:1030px}
 .pageTitle{margin:3px 0 22px}
 .pageTitle p{font-size:14px;margin-top:5px}
@@ -276,7 +281,7 @@ dialog:has(.planningTop){width:min(540px,94vw)}
 @media(max-width:980px){
  :root{--bar:61px}
  aside{transform:translateX(-101%);width:234px;visibility:hidden}body.open aside{transform:none;visibility:visible;box-shadow:0 0 0 110vw #17133066}
- header{left:0;gap:12px}main{margin:0;padding-top:calc(var(--bar) + 18px)}#burger,.mobileBrand,aside .closeRail{display:flex;align-items:center;justify-content:center;gap:5px}
+ header,main{margin-left:0}header{gap:12px}main{padding-top:18px}#burger,.mobileBrand,aside .closeRail{display:flex;align-items:center;justify-content:center;gap:5px}
  .closeRail{position:absolute;right:10px;top:14px}.mobileBrand b{font-size:21px}.mobileBrand svg{width:28px;height:32px}.mobileBrand{white-space:nowrap;margin-right:7px}
  .sync b{display:none}.searchbar{max-width:350px}.sync{font-size:12px}.sep{margin:0 2px}
  .types{gap:8px}.trendWrap{gap:10px}.trendItem{padding:11px}.trendThumb{width:44px;height:56px}
@@ -449,7 +454,7 @@ dialog:has(.insight){width:min(638px,95vw);padding:22px 25px;scrollbar-width:thi
  .trialDates dd{font-size:16px}.trialDates dd small{font-size:13px}
 }
 @media(max-width:390px){
- header:has(.trialTag){gap:6px;padding-inline:10px}
+ header:has(.trialTag){gap:6px}
  header:has(.trialTag) .searchbar{min-width:46px}
  .profile .trialTag{padding-inline:6px}
  .profile.withPass:has(.trialTag){max-width:46vw}
@@ -568,7 +573,7 @@ body.visitor #pageScroll{scroll-padding-top:12px}
 /* Signed-out introduction. Only account controls are interactive. */
 body.visitor{background:radial-gradient(ellipse 630px 420px at 84% 9%,#eeebff 0%,transparent 88%),radial-gradient(ellipse 600px 300px at 14% 1%,#effbf9 0%,transparent 80%),#f8f9fd}
 body.visitor #pageScroll>aside,body.visitor #pageScroll>header{display:none}
-body.visitor main{margin:0;padding:0 5.5vw}
+body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 .welcomePage{max-width:1190px;margin:0 auto;color:#181934;letter-spacing:-.45px}
 .publicBrand,.publicBrand>div,.publicBrand>span,.readHead,.readHead h2,.glance,.glance>*,.readTip strong,.publicEnd,.publicTools dt,.signPromise,.previewLock,.signSplit,.primaryLogin,.publicOffer button{display:flex;align-items:center}
 .publicBrand,.readHead,.publicEnd{justify-content:space-between}
@@ -1577,11 +1582,11 @@ function render(){
   const sections={0:'탐색',5:'내 보관함',7:'서비스'}
   nav.innerHTML=menus.map((s,i)=>`${sections[i]?`<label>${sections[i]}</label>`:''}<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(i)}${i===8&&model.admin?'회원 및 이용권 관리':s}</button>`).join('')
   const query=$('topQuery')?.value||''
-  head.innerHTML=`<button id="burger" aria-label="메뉴" onclick="document.body.classList.toggle('open')">${icon(15)}</button><button class="mobileBrand" aria-label="숏파 홈" onclick="go(0)">${mark}<b>숏파</b></button>
+  head.innerHTML=`<div class="headerInner"><button id="burger" aria-label="메뉴" onclick="document.body.classList.toggle('open')">${icon(15)}</button><button class="mobileBrand" aria-label="숏파 홈" onclick="go(0)">${mark}<b>숏파</b></button>
     ${page===0?homeStrip():`<form class="searchbar" role="search" onsubmit="event.preventDefault();quickFind()"><button aria-label="검색">${icon(2)}</button>
       <input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" placeholder="영상, 채널, 키워드 검색" value="${esc(query)}"><kbd>/</kbd>
     </form>`}
-    <div class="right"><button class="sync ${!latest||Date.now()-recent>14400000?'late':''}" aria-label="자동 수집 현황" title="수집 현황 보기" onclick="go(7)"><b>${model.count.toLocaleString('ko-KR')}개 수집</b><span class="countUnit">·</span>${latest?esc(latest.slice(5,16)):'수집 대기'}</button><span class="sep"></span>${profile}</div>`
+    <div class="right"><button class="sync ${!latest||Date.now()-recent>14400000?'late':''}" aria-label="자동 수집 현황" title="수집 현황 보기" onclick="go(7)"><b>${model.count.toLocaleString('ko-KR')}개 수집</b><span class="countUnit">·</span>${latest?esc(latest.slice(5,16)):'수집 대기'}</button><span class="sep"></span>${profile}</div></div>`
   $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${who?esc(who[0]):icon(8)}</span><span class="role"><b>${who?esc(who):'미리보기'}</b><small ${model.user?'data-left':''}>${model.admin?'관리자 계정':model.user?passLeft(model.user):'로그인하기'}</small></span>${icon(12)}</button>`
   const intro=page>0&&page<5?`<div class="pageTitle"><h1>${menus[page]}</h1><p>${subs[page]}</p></div>`:''
   main.innerHTML=`<div class="${page===0?'home':page>=7?'wide narrow':'wide'}">${intro}${page===0?home(query):page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
