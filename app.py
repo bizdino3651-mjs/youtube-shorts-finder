@@ -1,4 +1,5 @@
 """숏파 · Shorts Finder. Public recommendations and a gated test workspace."""
+import hashlib
 import os
 import tempfile
 from pathlib import Path
@@ -31,8 +32,10 @@ iframe[title*="shortpa"],iframe[src*="shortpa"],iframe[data-testid="stCustomComp
 def assets(shell, script):
     # Serve a separate static directory. No application files or database are shared.
     folder = Path(tempfile.mkdtemp(prefix="shortpa-ui-"))
-    (folder / "index.html").write_text(shell.replace("/* DISCOVER */", script), encoding="utf-8")
-    return str(folder)
+    page = shell.replace("/* DISCOVER */", script)
+    (folder / "index.html").write_text(page, encoding="utf-8")
+    # Give each changed interface a new URL, even in a previously opened browser.
+    return str(folder), hashlib.sha256(page.encode("utf-8")).hexdigest()[:12]
 
 
 @st.cache_resource(max_entries=2)
@@ -64,9 +67,9 @@ def search(query, order, days, longform, region):
 
 api_key = secret("api_key", "youtube") or secret("YOUTUBE_API_KEY")
 admin = secret("password", "admin") or secret("SHORTPA_ADMIN_PASSWORD")
-folder = assets((ROOT / "index.html").read_text(encoding="utf-8"),
-                (ROOT / "discover.js").read_text(encoding="utf-8"))
-view = components.declare_component("shortpa", path=folder)
+folder, ui_version = assets((ROOT / "index.html").read_text(encoding="utf-8"),
+                            (ROOT / "discover.js").read_text(encoding="utf-8"))
+view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
@@ -79,6 +82,6 @@ except ValueError:
     service.reset()
     model = service.model(rows, preview, latest)
 model["open_admin"] = st.query_params.get("admin") == "1"
-event = view(model=model, default=None, key="finder")
+event = view(model=model, default=None, key=f"finder_{ui_version}")
 if service.handle(event, rows):
     st.rerun()

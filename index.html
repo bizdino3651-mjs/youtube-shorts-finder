@@ -132,13 +132,12 @@ function home(){
 }
 function access(type='login'){
   const owner=type==='owner', join=type==='register'
-  const minimum=owner?(model.admin_min||12):10
-  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v5.1</small>':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
     ${owner?'':`<div class="seg"><button class="${join?'':'on'}" onclick="access('login')">로그인</button><button class="${join?'on':''}" onclick="access('register')">회원가입</button></div>`}
     ${owner&&!model.configured?'<div class="hint">관리자 비밀번호가 아직 설정되지 않았습니다. 서버 설정을 저장한 후 새로고침해 주세요.</div>':
     `<form id="authform">
       ${owner?'':'<label>아이디<input id="uid" autocomplete="username" required minlength="3" maxlength="24" placeholder="한글, 영문, 숫자, 밑줄 3~24자"></label>'}
-      <label>비밀번호<input id="pw" type="password" autocomplete="${join?'new-password':'current-password'}" minlength="${minimum}" maxlength="${owner?256:128}" required placeholder="${owner?'관리자 비밀번호':minimum+'자 이상'}"></label>
+      <label>비밀번호<input id="pw" type="password" autocomplete="${join?'new-password':'current-password'}" ${join?'minlength="10"':''} maxlength="${owner?256:128}" required placeholder="${owner?'관리자 비밀번호':join?'10자 이상':'회원 비밀번호'}"></label>
       ${join?'<label>비밀번호 확인<input id="pw2" type="password" autocomplete="new-password" required></label><p class="desc">테스트용 계정입니다. 다른 곳에서 쓰지 않는 비밀번호를 사용하세요. 서버가 초기화되면 가입 정보가 사라질 수 있습니다.</p>':''}
       <div id="problem" role="alert"></div><button class="act pink">${join?'가입 승인 신청':'로그인'}</button>
     </form>`}
@@ -229,7 +228,7 @@ function render(){
     `<button class="pill" onclick="access('login')">로그인</button><button class="act pink" onclick="access('register')">회원가입</button>`
   nav.innerHTML='<label>메뉴</label>'+menus.map((s,i)=>`<button style="${theme(i)}" class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})"><i>${icon(i)}</i>${i===8&&model.admin?'회원 및 이용권 관리':s}</button>`).join('')
   head.innerHTML=`<button id="burger" aria-label="메뉴" onclick="document.body.classList.toggle('open')">☰</button><i style="${theme(page)}">${icon(page)}</i><div>${page===8&&model.admin?'회원 및 이용권 관리':menus[page]}<small>${subs[page]}</small></div><div class="right">${badge}</div>`
-  $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${esc((who||'숏')[0])}</span><b>${who?esc(who):'미리보기'}</b></button><span>v5.0</span>`
+  $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${esc((who||'숏')[0])}</span><b>${who?esc(who):'미리보기'}</b></button><span>v5.1</span>`
   main.innerHTML=`<div class="${page===0?'home':'wide'}">${page===0?home():page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
 }
 /* DISCOVER */
