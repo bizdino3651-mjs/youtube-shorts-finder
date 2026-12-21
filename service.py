@@ -6,6 +6,7 @@ import re
 import secrets
 import sqlite3
 import time
+import unicodedata
 
 
 def _text(v, limit=128):
@@ -15,6 +16,10 @@ def _text(v, limit=128):
 
 
 ADMIN_MIN_LENGTH = 12
+# Public repository: keep the owner's login name out of the UI and source.
+# This identifies the account only. The password stays in server secrets.
+OWNER_ID_DIGEST = "8e152fc1deb4e38f46f94e89e3512c754db7f86bc4575a3c31f75e47957dc11d"
+LOGIN_ERROR = "아이디 또는 비밀번호를 확인해 주세요."
 PASS_LABELS = {"week": "7일", "month": "1개월", "year": "1년", "lifetime": "평생 무료"}
 SEARCH_TTL = 28 * 86400
 RECENT_LIMIT = 300
@@ -25,6 +30,10 @@ def _admin_key(secret):
     if not isinstance(secret, str) or not ADMIN_MIN_LENGTH <= len(secret.strip()) <= 256:
         return None
     return hashlib.sha256(secret.encode("utf-8")).digest()
+
+
+def _is_owner_id(normalized):
+    return hmac.compare_digest(hashlib.sha256(normalized.encode()).hexdigest(), OWNER_ID_DIGEST)
 
 
 class Service:
@@ -199,6 +208,53 @@ class Service:
         self.s.update(results=found, query=query, search_meta={"source": source, "stamp": stamp})
         return message
 
+    def _authenticate(self, op, e, now):
+        self._clear_search()
+        name = unicodedata.normalize("NFC", _text(e.get("name", "")).strip()).lower()
+        reserved = _is_owner_id(name)
+        if op == "register" and reserved:
+            raise ValueError("이미 사용 중인 아이디입니다.")
+        if op == "owner" and not reserved:
+            raise ValueError(LOGIN_ERROR)
+        if reserved:
+            if not self.owner:
+                raise ValueError(LOGIN_ERROR)
+            if self.s.get("blocked", 0) > now:
+                raise ValueError("잠시 후 다시 시도해 주세요.")
+            password = _text(e.get("password"), 256)
+            # Share the attempt limit between sessions. Member IDs cannot contain @.
+            with self.db._db(True) as db:
+                db.execute("DELETE FROM attempts WHERE name='@owner' AND created<=?", (now - 60,))
+                if db.execute("SELECT count(*) FROM attempts WHERE name='@owner'").fetchone()[0] >= 5:
+                    raise ValueError("로그인 시도가 많습니다. 1분 후 다시 시도해 주세요.")
+                valid = hmac.compare_digest(hashlib.sha256(password.encode()).digest(), self.owner)
+                if valid:
+                    db.execute("DELETE FROM attempts WHERE name='@owner'")
+                else:
+                    db.execute("INSERT INTO attempts(name,created) VALUES('@owner',?)", (now,))
+                    legacy = op == "login" and db.execute(
+                        "SELECT 1 FROM members WHERE name=?", (name,)
+                    ).fetchone()
+            if valid:
+                self.reset()
+                self.s.update(owner=self.owner, owner_until=now + 3600)
+                return "관리자로 로그인했습니다."
+            self.s["blocked"] = now + 4
+            if not legacy:
+                raise ValueError(LOGIN_ERROR)
+            # A pre-existing namesake may still sign in as an ordinary member
+            # on the main form. Its credentials can never grant owner access.
+        if op == "register":
+            if self.s.get("joined", 0) + 30 > now:
+                raise ValueError("잠시 후 다시 가입해 주세요.")
+            user = self.db.register(name, _text(e.get("password")))
+            self.s["joined"] = now
+        else:
+            user = self.db.login(name, _text(e.get("password")))
+        self.reset()
+        self.s.update(name=user, until=now + 8 * 3600)
+        return "가입이 완료됐습니다. 지금부터 7일간 무료로 이용할 수 있습니다." if op == "register" else "로그인했습니다."
+
     def execute(self, op, e, rows):
         now = int(time.time())
         user = None
@@ -213,40 +269,7 @@ class Service:
         if op == "refresh":
             return "최신 상태를 확인했습니다."
         if op in ("login", "register", "owner"):
-            self._clear_search()
-        if op == "owner":
-            if not self.owner:
-                raise ValueError("서버에서 관리자 비밀번호를 설정해 주세요.")
-            if self.s.get("blocked", 0) > now:
-                raise ValueError("잠시 후 다시 시도해 주세요.")
-            password = _text(e.get("password"), 256)
-            # Share the attempt limit between sessions. Member IDs cannot contain @.
-            with self.db._db(True) as db:
-                db.execute("DELETE FROM attempts WHERE name='@owner' AND created<=?", (now - 60,))
-                if db.execute("SELECT count(*) FROM attempts WHERE name='@owner'").fetchone()[0] >= 5:
-                    raise ValueError("관리자 로그인 시도가 많습니다. 1분 후 다시 시도해 주세요.")
-                valid = hmac.compare_digest(hashlib.sha256(password.encode()).digest(), self.owner)
-                if valid:
-                    db.execute("DELETE FROM attempts WHERE name='@owner'")
-                else:
-                    db.execute("INSERT INTO attempts(name,created) VALUES('@owner',?)", (now,))
-            if not valid:
-                self.s["blocked"] = now + 4
-                raise ValueError("관리자 비밀번호를 확인해 주세요.")
-            self.reset()
-            self.s.update(owner=self.owner, owner_until=now + 3600)
-            return "관리자로 로그인했습니다."
-        if op in ("login", "register"):
-            if op == "register":
-                if self.s.get("joined", 0) + 30 > now:
-                    raise ValueError("잠시 후 다시 가입해 주세요.")
-                user = self.db.register(_text(e.get("name")), _text(e.get("password")))
-                self.s["joined"] = now
-            else:
-                user = self.db.login(_text(e.get("name")), _text(e.get("password")))
-            self.reset()
-            self.s.update(name=user, until=now + 8 * 3600)
-            return "가입이 완료됐습니다. 지금부터 7일간 무료로 이용할 수 있습니다." if op == "register" else "로그인했습니다."
+            return self._authenticate(op, e, now)
         if op in ("state", "confirm", "reject", "grant"):
             if not self.admin():
                 raise ValueError("관리자 로그인이 필요합니다.")

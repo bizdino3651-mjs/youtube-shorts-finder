@@ -1,4 +1,5 @@
 """Run with python -m unittest test_service. No live services."""
+import hashlib
 import secrets
 import tempfile
 import time
@@ -30,12 +31,16 @@ class ServiceTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.db = Store(Path(temp.name) / "membership.sqlite")
         self.key, self.password = (secrets.token_urlsafe(24) for _ in range(2))
+        self.owner_name = "test_owner_01"
+        configured_id = patch("service.OWNER_ID_DIGEST", hashlib.sha256(self.owner_name.encode()).hexdigest())
+        configured_id.start()
+        self.addCleanup(configured_id.stop)
         self.name = "member01"
         self.search = Mock(return_value=[LIVE])
         self.public = self.new()
         self.member = self.new()
         self.admin = self.new()
-        self.event(self.admin, "owner", password=self.key)
+        self.event(self.admin, "owner", name=self.owner_name, password=self.key)
 
     def new(self):
         return Service(self.db, {}, self.key, True, self.search)
@@ -315,6 +320,43 @@ class ServiceTest(unittest.TestCase):
             self.event(m, "pay")
             self.assertEqual(self.model(m)["payment"]["state"], "pending")
 
+    def test_owner_signs_in_from_main_form_without_a_trial(self):
+        session = self.public
+        self.assertNotIn(self.owner_name, repr(self.model(session)))
+        with patch("time.time", return_value=2000):
+            self.event(session, "login", name="  " + self.owner_name.upper() + " ", password=self.key)
+            data = self.model(session)
+            self.assertTrue(data["admin"] and data["active"])
+            self.assertIsNone(data["user"])
+            self.assertEqual(data["users"], [])
+            self.assertEqual(session.s["owner_until"], 5600)
+            self.assertNotIn(self.key, repr(data))
+            self.event(session, "logout")
+            self.assert_limited(session)
+
+    def test_both_login_forms_require_matching_owner_id_and_password(self):
+        for op in ("login", "owner"):
+            for name, password in (("", self.key), (self.name, self.key), (self.owner_name, self.password)):
+                session = self.new()
+                self.event(session, op, False, name=name, password=password)
+                self.assertFalse(session.admin())
+                self.assert_no_moderation(session)
+        self.event(self.public, "owner", False, password=self.key)
+        self.assert_limited(self.public)
+        for name in (self.owner_name, " " + self.owner_name.upper() + " "):
+            self.event(self.member, "register", False, name=name, password=self.password)
+        self.assertEqual(self.db.users(), [])
+
+    def test_existing_member_with_owner_name_gets_no_admin_rights(self):
+        self.db.register(self.owner_name, self.password)
+        self.event(self.member, "login", name=self.owner_name, password=self.password)
+        self.assertEqual(self.member.member()["name"], self.owner_name)
+        self.assertFalse(self.member.admin())
+        self.assert_no_moderation(self.member)
+        self.event(self.public, "login", name=self.owner_name, password=self.key)
+        self.assertTrue(self.public.admin())
+        self.assertIsNone(self.public.member())
+
     def test_admin_timeout_rotation_and_logout(self):
         a = self.admin
         with patch("time.time", return_value=a.s["owner_until"]):
@@ -328,8 +370,8 @@ class ServiceTest(unittest.TestCase):
         self.assert_limited(a)
         self.assert_no_moderation(a)
         self.assertNotIn("owner", a.s)
-        self.event(a, "owner", False, password="wrong")
-        self.event(a, "owner", False, password=self.key)
+        self.event(a, "owner", False, name=self.owner_name, password="wrong")
+        self.event(a, "login", False, name=self.owner_name, password=self.key)
 
     def test_owner_boundary_and_session_limit(self):
         key = secrets.token_hex(6)
@@ -339,15 +381,16 @@ class ServiceTest(unittest.TestCase):
         self.assertFalse(self.model(login_form(" "*12))["configured"])
         owner = login_form(key)
         self.assertFalse(owner.admin())
-        self.event(owner, "owner", password=key)
+        self.event(owner, "owner", name=self.owner_name, password=key)
         self.assertTrue(owner.admin())
         self.assertNotIn(key, repr(self.model(owner)))
         with patch("time.time", return_value=1000):
-            for _ in range(5):
-                self.event(login_form(key), "owner", False, password="incorrect")
-            self.event(login_form(key), "owner", False, password=key)
+            for op in ("login", "owner", "login", "login", "owner"):
+                self.event(login_form(key), op, False, name=self.owner_name, password="incorrect")
+            for op in ("login", "owner"):
+                self.event(login_form(key), op, False, name=self.owner_name, password=key)
         with patch("time.time", return_value=1061):
-            self.event(login_form(key), "owner", password=key)
+            self.event(login_form(key), "owner", name=self.owner_name, password=key)
 
     def test_disabled_search(self):
         self.activate()
@@ -421,7 +464,7 @@ class ServiceTest(unittest.TestCase):
         self.event(self.admin, "state", name=self.name, state="approved")
         self.assertEqual(self.model(member)["search_meta"], {})
         self.assertEqual(self.model(member)["live"], [])
-        self.event(member, "owner", password=self.key)
+        self.event(member, "owner", name=self.owner_name, password=self.key)
         self.event(member, "search", query="쇼츠")
         store.request.assert_called_once_with("@owner", "쇼츠", "relevance", 7, False, "KR", self.search)
         self.event(member, "login", name=self.name, password=self.password)
@@ -449,7 +492,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(fresh[8], "다른 회원의 검색어")
         self.event(member, "favorite", vid=fresh[0])
         self.assertEqual(self.db.favorites(self.name)[0]["keyword"], "")
-        self.event(member, "owner", password=self.key)
+        self.event(member, "owner", name=self.owner_name, password=self.key)
         self.event(member, "favorite", vid=fresh[0])
         self.assertEqual(self.model(member)["saved"][0]["video_id"], fresh[0])
         store.recent.return_value = []

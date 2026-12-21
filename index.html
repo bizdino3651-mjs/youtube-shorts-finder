@@ -1291,8 +1291,8 @@ function access(type='login'){
     ${owner&&!model.configured?'<div class="hint">관리자 비밀번호가 아직 설정되지 않았습니다. 서버 설정을 저장한 후 새로고침해 주세요.</div>':
     `<form id="authform">
       ${owner?'':'<div class="trialNote">신규 가입 즉시 7일 무료 · 자동 결제 없음</div>'}
-      ${owner?'':'<label>아이디<input id="uid" autocomplete="username" required minlength="3" maxlength="24" placeholder="한글, 영문, 숫자, 밑줄 3~24자"></label>'}
-      <label>비밀번호<input id="pw" type="password" autocomplete="${join?'new-password':'current-password'}" ${join?'minlength="10"':''} maxlength="${owner?256:128}" required placeholder="${owner?'관리자 비밀번호':join?'10자 이상':'회원 비밀번호'}"></label>
+      <label>아이디<input id="uid" name="username" autocomplete="username" required minlength="3" maxlength="24" placeholder="${owner?'관리자 아이디':join?'한글, 영문, 숫자, 밑줄 3~24자':'아이디를 입력하세요'}"></label>
+      <label>비밀번호<input id="pw" name="password" type="password" autocomplete="${join?'new-password':'current-password'}" ${join?'minlength="10"':''} maxlength="${join?128:256}" required placeholder="${owner?'관리자 비밀번호':join?'10자 이상':'비밀번호를 입력하세요'}"></label>
       ${join?'<label>비밀번호 확인<input id="pw2" type="password" autocomplete="new-password" required></label><p class="desc">테스트용 계정입니다. 다른 곳에서 쓰지 않는 비밀번호를 사용하세요. 서버가 초기화되면 가입 정보가 사라질 수 있습니다.</p>':''}
       <div id="problem" role="alert"></div><button class="act pink">${join?'가입하고 7일 무료로 시작':'로그인'}</button>
     </form>`}
@@ -1300,7 +1300,7 @@ function access(type='login'){
   if($('authform'))$('authform').onsubmit=e=>{
     e.preventDefault();const password=$('pw').value
     if(join&&password!==$('pw2').value){$('problem').textContent='비밀번호가 서로 다릅니다.';return}
-    send(type,{password,name:owner?'':$('uid').value.trim()})
+    send(type,{password,name:$('uid').value.trim()})
     $('pw').value='';if(join)$('pw2').value=''
   }
   if(!box.open)box.showModal()
@@ -1529,7 +1529,7 @@ function guestPage(){
           <div class="signTitle">${model.open_account?'':reelsArt}<h2>${model.open_account?'내 이용 기간 확인':'숏파 로그인'}</h2><p>로그인하고 오늘의 추천 6편을 확인하세요.</p></div>
           <form id="guestLogin" onsubmit="event.preventDefault();enterShortpa()">
             <label for="visitorId">아이디</label><input id="visitorId" type="text" name="username" autocomplete="username" placeholder="아이디를 입력하세요" minlength="3" maxlength="24" value="${failed?esc($('visitorId')?.value||''):''}" required>
-            <label for="visitorPw">비밀번호</label><input id="visitorPw" type="password" name="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" maxlength="128" required>
+            <label for="visitorPw">비밀번호</label><input id="visitorPw" type="password" name="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" maxlength="256" required>
             <div class="signProblem" role="alert">${failed?esc(model.feedback.message):''}</div>
             <button type="submit" class="primaryLogin">로그인${icon(12)}</button>
           </form>
