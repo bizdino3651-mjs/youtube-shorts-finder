@@ -123,17 +123,21 @@ dialog h2 small{font-size:11px;font-weight:700;background:#f2efff;color:var(--de
 .hero .today{display:flex;align-items:center;gap:7px;color:#d2ccff;font-size:13px;font-weight:650;letter-spacing:.05px}
 .today svg{height:15px;width:15px}
 .pickBar,.pickFilter,.types,.pickFoot,.pickMeasures,.pulseTitle,.pulseTitle h2,.audience,.daily,.playBtn,.planningTop,.planFoot,.copyStatus{display:flex;align-items:center}
-.pickBar{margin:20px 0 17px;justify-content:space-between;gap:12px}
-.pickFilter{gap:7px;min-width:0}
-.types{gap:12px;flex-shrink:0}
+.pickBar{margin:18px 0;gap:18px}
+.pickFilter{container-type:inline-size;flex:1;flex-wrap:wrap;min-width:0;gap:8px}
+.topicRow{display:contents}
+.pickFilter .chip{padding:7px 13px;color:#384359;border-color:#e0e4ee;min-height:35px}
+.pickFilter .chip:hover{color:var(--deep);border-color:#c2baf9}
+.pickFilter .chip.on{color:#fff;background:#131b31;border-color:#131b31}
+@container (min-width:810px){
+ .topicRow{display:flex;gap:8px;width:100%}
+ .topicRow .chip{flex:1 0 auto;padding-inline:9px;font-size:clamp(13px,1.53cqw,15px)}
+}
+.types{gap:7px;flex-shrink:0;flex-direction:column-reverse;justify-content:center;padding-left:17px;border-left:1px solid var(--line)}
 .types .seg button{padding:6px 15px}
 .subtle{font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;color:#5c637b;padding:6px 3px}
 .subtle:hover{color:var(--deep)}
 .subtle svg{width:16px;height:16px}
-.dropTopic{position:relative;display:flex;align-items:center}
-.dropTopic select{opacity:0;cursor:pointer;position:absolute;inset:0;margin:0;width:100%;height:100%}
-.dropTopic svg{width:15px;height:15px}
-.dropTopic:focus-within{outline:3px solid #b7acff;outline-offset:2px}
 .featured{display:grid;grid-template-columns:minmax(0,2.45fr) minmax(272px,1fr);gap:20px;align-items:start}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
 .trio .fewer{grid-column:1/-1}
@@ -239,6 +243,10 @@ dialog:has(.planningTop){width:min(540px,94vw)}
 .detail{font-size:14px;line-height:1.65;margin:12px 0}
 .detail strong{color:var(--text)}
 .previewNote{background:#edeafe;color:#4932a9;margin-top:20px;font-size:14px;padding:16px 18px;border-radius:13px}
+@media(min-width:981px) and (max-height:790px){
+ .home .hero{min-height:124px;padding-block:15px}
+ .pickBar{margin-block:15px}
+}
 @media(max-height:790px){
  nav{padding-block:3px 8px}
  nav label,nav label:first-child{margin:13px 13px 6px}
@@ -258,12 +266,12 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  .trio{gap:12px}.pickFoot{padding:0 9px 10px;gap:5px}.pickMeasures{padding:12px 9px 10px;gap:3px}.pickFoot button{font-size:12px;gap:4px}.audience{font-size:13px}
  .pulse{padding:13px 15px 7px}.pulseRow{gap:8px;grid-template-columns:13px 36px 1fr;padding:4px 0}.sidepic{width:36px;height:40px}
  .pulseTitle h2{font-size:16px}.pulse .basis{margin:0 0 6px}
- .coverLink{padding:13px}.pickFilter{gap:5px}.pickFilter .chip{font-size:12.5px;padding:7px 12px}
+ .coverLink{padding:13px}.pickFilter{gap:7px}.pickFilter .chip{font-size:12.5px;padding:7px 11px}
 }
 @media(max-width:1120px){
  .featured{grid-template-columns:1fr}.pulseRow{grid-template-columns:20px 40px 1fr}.sidepic{width:40px;height:46px}
  .pulseRow>span:last-child{display:flex;align-items:center;justify-content:space-between;gap:12px}.pulseRow .miniScore{flex-shrink:0}.pulseRow .miniTitle{font-size:14px}.pulse{padding:15px 18px 10px}
- .pickFilter .optional{display:none}.pickFoot{padding:0 12px 13px}.pickMeasures{padding:12px}
+ .pickFoot{padding:0 12px 13px}.pickMeasures{padding:12px}
  .hero .waves{width:75%}.hero p{max-width:55%}.resultRow .actions{max-width:185px}
 }
 @media(max-width:980px){
@@ -277,7 +285,7 @@ dialog:has(.planningTop){width:min(540px,94vw)}
 }
 @media(max-width:760px){
  :root{--pad:16px}
- .pickFilter .secondary,.sync,.sep,kbd{display:none}.hero{padding:19px 21px}.hero p{max-width:68%;font-size:12px}.hero h1{font-size:26px}
+ .sync,.sep,kbd{display:none}.hero{padding:19px 21px}.hero p{max-width:68%;font-size:12px}.hero h1{font-size:26px}
  .trio{gap:10px}.cover{aspect-ratio:.75}.pickMeasures{padding:9px}.pickFoot{padding:0 9px 10px}
  .pickFoot svg,.types .rotateLabel{display:none}.pickFoot button{font-size:12px}
  .subtle.rotate{background:#fff;border:1px solid var(--line);padding:8px;border-radius:9px}
@@ -293,9 +301,9 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  .mobileBrand b{display:none}.mobileBrand{margin:0}.mobileBrand svg{width:25px;height:30px}header{gap:9px}.searchbar{height:35px;padding:0 9px;gap:6px}.searchbar input{font-size:13px}
  .profile{max-width:70px;font-size:12px}.profile svg{display:none}.right{gap:6px}.right .pill,header .act{font-size:12px;padding:7px 9px}.right .iconBtn{padding:5px}
  .hero{min-height:131px;border-radius:16px;padding:15px 17px}.hero .waves{width:90%;right:-22%;opacity:.95}.hero h1{font-size:24px;margin:5px 0 3px}.hero h1 svg{width:20px;height:20px;margin-left:4px}.hero .today{font-size:11px;gap:5px}
- .hero p{font-size:12px;color:#ece9ff;max-width:61%}.pickBar{flex-wrap:wrap;gap:11px;margin:13px 0}.pickFilter{order:2;width:100%;overflow:auto;scrollbar-width:none;gap:6px}
- .pickFilter .secondary{display:inline-flex}.pickFilter .chip{font-size:12px;padding:6px 11px}
- .types{width:100%;justify-content:space-between}.types .rotateLabel{display:inline}.subtle.rotate{border:0;background:transparent;padding:5px}.types .seg button{font-size:12px;padding:5px 17px}
+ .hero p{font-size:12px;color:#ece9ff;max-width:61%}.pickBar{flex-wrap:wrap;gap:11px;margin:13px 0}.pickFilter{order:2;flex:0 0 100%;gap:6px}
+ .pickFilter .chip{font-size:12px;padding:6px 10px;min-height:33px}
+ .types{width:100%;flex-direction:row-reverse;justify-content:space-between;padding-left:0;border:0}.types .rotateLabel{display:inline}.subtle.rotate{border:0;background:transparent;padding:5px}.types .seg button{font-size:12px;padding:5px 17px}
  .trio{display:flex;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;gap:12px;padding:0 var(--pad);margin:0 calc(-1 * var(--pad));scroll-padding:0 var(--pad)}
  .pick{flex:0 0 min(69vw,245px);scroll-snap-align:start}.pick:only-child{margin:auto}.trio .fewer{width:100%}.featured{grid-template-columns:minmax(0,1fr);gap:17px}
  .pick:hover{transform:none}.coverText{font-size:17px}.pickFoot svg{display:inline}.pickFoot{padding:0 12px 12px}.pickMeasures{padding:12px}.daily{font-size:12px}.audience{font-size:14px}
@@ -305,7 +313,7 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  .pageTitle{margin-bottom:16px}.pageTitle p{font-size:13px}.appbar{flex-wrap:wrap}.favbar{margin-bottom:12px}.favbar button{white-space:nowrap;font-size:12px}.panel{margin-bottom:14px}
 }
 @media(max-width:390px){
- .mobileBrand{display:none}.right .pill,header .act{padding:6px}.hero p{max-width:72%}.pickFilter .secondary{display:none}.pickFoot svg{display:none}
+ .mobileBrand{display:none}.right .pill,header .act{padding:6px}.hero p{max-width:72%}.pickFilter .chip{padding-inline:9px}.pickFoot svg{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 dialog:has(.insight){width:min(638px,95vw);padding:22px 25px;scrollbar-width:thin;overscroll-behavior:contain}
@@ -439,7 +447,7 @@ function art(){
   </svg>`
 }
 const waveArt=art()
-let topics=['전체','인물/브이로그','연예·예능','영화/애니','노하우/스타일','코미디','음악','스포츠','동물/반려동물','뉴스/정치','교육','게임','여행/이벤트','자동차','과학기술','추천템','뷰티','요리'],rx=[/./,/일상|브이로그|vlog/i,/예능|아이돌|카리나|장원영|연예|방송|이슈|김지원|에스파|아이브|직캠/,/영화|애니|드라마/,/패션|코디|꿀팁|스타일|가방|관리/,/웃긴|개그|코미디|웃음|ㅋㅋ|밈/,/노래|라이브|음악|무대|댄스/,/축구|야구|운동|스포츠/,/고양이|강아지|댕댕|반려|동물|냥이/,/뉴스|정치/,/교육|공부|영어/,/게임|배그/,/여행|공항|호텔/,/자동차|신차|시승/,/기술|아이폰|갤럭시|과학|디지털/,/추천템|애착템|최애템|내돈내산|왓츠인|쇼핑|구매|착용|꿀템|찐템|다이소|올리브영/,/뷰티|메이크업|립밤|화장|피부|크림|향수|틴트/,/요리|레시피|먹방|맛집|식재료/]
+let topics=['전체','인물/브이로그','엔터테인먼트','영화/애니','노하우/스타일','코미디','음악','스포츠','동물/반려동물','뉴스/정치','교육','게임','여행/이벤트','자동차','과학기술','추천템','뷰티','요리'],rx=[/./,/일상|브이로그|vlog/i,/엔터테인먼트|예능|아이돌|카리나|장원영|연예|방송|이슈|김지원|에스파|아이브|직캠/,/영화|애니|드라마/,/패션|코디|꿀팁|스타일|가방|관리/,/웃긴|개그|코미디|웃음|ㅋㅋ|밈/,/노래|라이브|음악|무대|댄스/,/축구|야구|운동|스포츠/,/고양이|강아지|댕댕|반려|동물|냥이/,/뉴스|정치/,/교육|공부|영어/,/게임|배그/,/여행|공항|호텔/,/자동차|신차|시승/,/기술|아이폰|갤럭시|과학|디지털/,/추천템|애착템|최애템|내돈내산|왓츠인|쇼핑|구매|착용|꿀템|찐템|다이소|올리브영/,/뷰티|메이크업|립밤|화장|피부|크림|향수|틴트/,/요리|레시피|먹방|맛집|식재료/]
 const nav=$('nav'),main=$('main'),box=$('box'),head=$('head')
 
 let page=0, mode=0, cat=0, limit=12, data=[], liveRows=[], liveQuery='', all=[], latest='', auth=false
@@ -844,18 +852,17 @@ function moreTrends(sort){
 let pickOffset=0
 function pickTopic(k,value){
   pickOffset=0;set(k,value)
+  $(`pick-${k}-${value}`)?.focus?.({preventScroll:true})
 }
 function pickBar(count){
-  const list=[[0,'전체'],[15,'추천템'],[2,'연예·예능'],[8,'동물'],[16,'뷰티'],[5,'코미디']]
+  const buttons=topics.map((name,i)=>`<button type="button" id="pick-cat-${i}" class="chip ${cat===i?'on':''}" aria-pressed="${cat===i}" onclick="pickTopic('cat',${i})">${name}</button>`)
   return `<div class="pickBar">
     <div class="pickFilter" role="group" aria-label="추천 주제">
-      ${list.map(([i,s],j)=>`<button class="chip ${cat===i?'on':j===5?'optional':j===4?'secondary':''}" aria-pressed="${cat===i}" onclick="pickTopic('cat',${i})">${s}</button>`).join('')}
-      <label class="chip dropTopic ${list.some(([i])=>i===cat)?'':'on'}">${list.some(([i])=>i===cat)?'더보기':topics[cat]}${icon(13)}
-        <select aria-label="전체 주제 선택" onchange="pickTopic('cat',+this.value)">${topics.map((s,i)=>`<option value="${i}" ${cat===i?'selected':''}>${s}</option>`).join('')}</select>
-      </label>
+      <div class="topicRow">${buttons.slice(0,8).join('')}</div>
+      <div class="topicRow">${buttons.slice(8).join('')}</div>
     </div>
     <div class="types">${count>3?`<button class="subtle rotate" aria-label="다른 추천 보기" onclick="pickOffset=(pickOffset+3)%${count};render()">${icon(19)}<span class="rotateLabel">다른 추천</span></button>`:''}
-      <div class="seg">${['쇼츠','롱폼'].map((s,i)=>`<button class="${mode===i?'on':''}" aria-pressed="${mode===i}" onclick="pickTopic('mode',${i})">${s}</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="영상 형식">${['쇼츠','롱폼'].map((s,i)=>`<button id="pick-mode-${i}" class="${mode===i?'on':''}" aria-pressed="${mode===i}" onclick="pickTopic('mode',${i})">${s}</button>`).join('')}</div>
     </div></div>`
 }
 function channelsNow(pool){
