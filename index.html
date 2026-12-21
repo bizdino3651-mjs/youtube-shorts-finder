@@ -1045,6 +1045,13 @@ window.addEventListener('message',e=>{
   if(sameView)return
   render()
   if(firstRender&&m.open_admin&&!m.user&&!m.admin)access('owner')
+  else if(firstRender&&m.open_analysis&&page===0){
+    // Use only the viewer's accessible rows. Prefer a full, current channel chart.
+    const featured=data.filter(a=>a.d<=180&&model.channel_charts?.[observedChannel(a)]?.videos?.length)
+    const selected=featured.find(a=>model.channel_charts[observedChannel(a)].videos.slice(0,30).some(v=>v[0]===a.id)
+      &&model.channel_charts[observedChannel(a)].videos.length>=30)||featured[0]||data[0]
+    if(selected)analyze(selected.i)
+  }
 })
 setInterval(()=>{if(!document.hidden&&!pending&&!box.open&&(model.user||model.admin||page===7||page===0))send('refresh')},120000)
 post('componentReady',{apiVersion:1})

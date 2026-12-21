@@ -103,6 +103,7 @@ shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
 model["channel_charts"] = {c: channels[c] for c in shown_channels if c and c in channels}
 model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in timeline}
 model["open_admin"] = st.query_params.get("admin") == "1"
+model["open_analysis"] = st.query_params.get("analysis") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
 if service.handle(event, rows):
     st.rerun()
