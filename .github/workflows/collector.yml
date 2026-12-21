@@ -31,11 +31,22 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: python collect.py
 
+      - name: Prepare public channel charts
+        continue-on-error: true
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          python -m unittest test_channel_stats
+          python channel_stats.py
+
       - name: Commit and Push changes
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add -- shorts_history.csv
+          if [ -f channel_stats.json ]; then
+            git add -- channel_stats.json
+          fi
           if compgen -G 'history/shorts_????-??.csv' >/dev/null; then
             git add -- history/shorts_????-??.csv
           fi
