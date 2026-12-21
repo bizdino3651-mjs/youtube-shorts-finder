@@ -1,6 +1,8 @@
 import unittest
+from unittest.mock import patch
 
 from drama import pick
+from shortdata import video_details
 
 
 def video(n, title, channel=None, duration=35):
@@ -10,6 +12,19 @@ def video(n, title, channel=None, duration=35):
 
 
 class DramaTests(unittest.TestCase):
+    @patch("shortdata._fetch")
+    def test_reviewed_ids_do_not_require_search(self, fetch):
+        ids = ["yrbJ1jX9ir4", "pSpReyCVXPs", "Ln0bgWddUJc", "8Q5fAblBR9g"]
+        titles = ["장면 | 굿파트너2", "내가 또 #야인시대", "[대왕의 꿈] 승만", "다른 제목"]
+        fetch.side_effect = [[dict(id=vid, snippet=dict(title=title, channelTitle=str(i), channelId=str(i)),
+                                   contentDetails=dict(duration="PT1M"), statistics=dict(viewCount="235"))
+                              for i, (vid, title) in enumerate(zip(ids, titles))], []]
+        reserve = video_details("mock", ids)
+        self.assertEqual([x.args[1] for x in fetch.call_args_list], ["videos", "channels"])
+        result = pick([], [], reserve=reserve)
+        self.assertEqual([row[0] for row in result], ids[:3])
+        self.assertTrue(all(row[3:5] == [235, 60] for row in result))
+
     def test_show_channel_and_video_deduplication(self):
         first = video(1, "[눈물의 여왕] 명장면 #드라마 #쇼츠")
         duplicate = video(2, "오늘의 대사 #눈물의여왕 #드라마")

@@ -5,6 +5,21 @@ import unicodedata
 from shortdata import VIDEO_ID
 
 
+# Public Shorts selected by title. Always retrieve current availability,
+# statistics and duration from YouTube, even when search.list is exhausted.
+FEATURES = {
+    "yrbJ1jX9ir4": "굿파트너2",
+    "Ln0bgWddUJc": "대왕의 꿈",
+    "pSpReyCVXPs": "야인시대",
+    "xJhQrWUXb8w": "미안하다 사랑한다",
+    "8Q5fAblBR9g": "우주메리미",
+    "9GIsJAiofoQ": "나의 아저씨",
+    "x-HJfX6M0C4": "문무",
+    "ECHWDTINFxU": "백일의 거짓말",
+    "A1SQSST9zY4": "어느 날 우리 집 현관으로 멸망이 들어왔다",
+}
+
+
 _DRAMA = re.compile(r"드라마(?!틱)|k[- ]?drama|한국드라마|웹드|사극|월화극|주말극|일일극|수목극", re.I)
 _EXCLUDE = re.compile(
     r"영화|영화관|무비|movie|애니메이션|(?:^|[^a-z])ost(?:$|[^a-z])|주제곡|노래방|뮤직비디오|"
@@ -27,6 +42,9 @@ def _candidate(row, targeted):
             or not row[1].strip() or not (row[2] or row[14])):
         return None
     title = row[1]
+    known = FEATURES.get(row[0])
+    if known and _key(known) in _key(title):
+        return 10, {_key(known)}
     explicit = bool(_DRAMA.search(title))
     if (not targeted and not explicit) or _EXCLUDE.search(title):
         return None
@@ -44,12 +62,12 @@ def _candidate(row, targeted):
     return score, labels
 
 
-def pick(dedicated, catalog, limit=12):
+def pick(dedicated, catalog, limit=12, *, reserve=()):
     """Preserve YouTube order within each confidence band, then use catalog titles."""
     picks, videos, channels, shows, titles = [], set(), set(), set(), set()
     if limit <= 0:
         return picks
-    for rows, targeted in ((dedicated, True), (catalog, False)):
+    for rows, targeted in ((dedicated, True), (reserve, True), (catalog, False)):
         candidates = []
         for row in rows:
             match = _candidate(row, targeted)

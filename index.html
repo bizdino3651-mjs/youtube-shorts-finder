@@ -57,7 +57,7 @@ kbd{border:1px solid #e0e2ed;background:white;color:#82879c;padding:1px 6px;bord
 .sep{width:1px;height:20px;background:#e7e8f0;margin:0 8px}
 .mobileBrand,#burger,.closeRail{display:none}
 main{margin-left:var(--side);padding:calc(var(--bar) + 25px) var(--pad) 58px;min-height:100vh}
-.home,.wide{max-width:1330px;margin:auto}
+.home,.wide{width:100%;max-width:1180px;margin:0 auto 0 0}
 .wide.narrow{max-width:1030px}
 .pageTitle{margin:3px 0 22px}
 .pageTitle p{font-size:14px;margin-top:5px}
@@ -252,12 +252,11 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  nav label,nav label:first-child{margin:13px 13px 6px}
  nav button{min-height:38px;padding-block:8px;margin-bottom:1px}
 }
-@media(min-width:1500px){
- :root{--side:232px;--bar:74px}
- nav button{font-size:15px;min-height:46px}
- .trio,.featured{gap:21px}.pulse{padding:22px 24px 12px}.pulseRow{grid-template-columns:18px 53px 1fr;gap:13px}.sidepic{width:53px;height:54px}
- .pulseRow .miniTitle{font-size:15px}.pulseRow .miniScore{font-size:13px}.pulseTitle h2{font-size:19px}
- .hero{min-height:170px;padding:28px 34px}.hero p{font-size:15px}.pickMeasures{padding:16px 16px 13px}.pickFoot{padding:0 16px 16px}
+@media(min-width:1221px){
+ :root{--side:224px;--bar:68px;--pad:32px}
+ .trio{gap:16px}.featured{gap:20px}
+ .pulseRow .miniTitle{font-size:14px}.pulseRow .miniScore{font-size:12.5px}.pulseTitle h2{font-size:18px}
+ .coverText{font-size:17px}
 }
 @media(max-width:1220px){
  :root{--side:197px;--pad:22px}
@@ -499,10 +498,10 @@ main:has(.spotlight){padding-top:calc(var(--bar) + 18px)}
 .spotsearch:focus-within+.searchInfo{display:block}
 
 .home .pickBar{margin-block:15px}
-@media(min-width:1000px) and (max-height:820px){
+@media(min-width:1000px){
  .spotlight{padding-block:16px 22px}.spotlight h1{margin-bottom:11px;font-size:32px}.spotsearch{height:46px}
  .home .pickBar{margin-block:13px}
- .home .pick .cover{max-height:clamp(225px,35.5vh,305px);width:100%}
+ .home .pick .cover{width:100%;aspect-ratio:.795}
 }
 @media(max-width:1230px){.homeStrip span:not(:only-child){display:none}.homeStrip{gap:13px}}
 @media(max-width:1000px){.spotsearch{width:60%}.spotlight .reels{right:0;width:41%}.homeStrip{display:none}}
@@ -525,6 +524,7 @@ main:has(.spotlight){padding-top:calc(var(--bar) + 18px)}
 }
 
 .spotsearch input{background:transparent;border:0;border-radius:0;color:var(--text);box-shadow:none}
+.seriesTitle{font-size:12px;color:#abffef;line-height:1.5;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:750;text-shadow:0 1px 5px #110e30;margin-bottom:3px}
 .genreFlag{position:absolute;top:18px;left:57px;color:#bcfff0;background:#11112fc9;padding:3px 9px;font-size:11px;line-height:1.45;font-weight:750;border:1px solid #b1fcec63;border-radius:20px;pointer-events:none}
 .trio.six{row-gap:17px}
 .featured:has(.six) .pulse{max-height:100%}
@@ -994,7 +994,7 @@ function card(a){
 function poster(a,i,drama=false){
   return `<article class="pick"><div class="cover ${a.d>180?'long':''}">${imageTag(a,true)}
     <a class="coverLink" href="${esc(link(a))}" target="_blank" rel="noopener" aria-label="${esc(a.t)} 유튜브에서 재생">
-      <span class="playBtn">${icon(21)}</span><h2 class="coverText">${titleFor(a)}</h2>
+      <span class="playBtn">${icon(21)}</span>${drama&&model.drama_names?.[a.id]?`<span class="seriesTitle">${esc(model.drama_names[a.id])}</span>`:''}<h2 class="coverText">${titleFor(a)}</h2>
       <div class="coverBy">${icon(21)}<span>${esc(a.c)}</span>${lengthFor(a)}</div>
     </a><span class="place">${String(i+1).padStart(2,'0')}</span>${drama?'<span class="genreFlag">드라마</span>':''}${markVideo(a)}</div>
     ${measures(a)}<div class="pickFoot">${toolsFor(a)}</div></article>`
@@ -1315,7 +1315,7 @@ function settings(){
   <section class="panel"><h2>회원 통합 검색</h2><p>실시간 검색용 서버 키　<b>${model.api?'등록됨':'미등록'}</b></p><p>회원이 같은 키워드와 조건으로 검색하면 6시간 동안 결과를 공유합니다. 연결이 끊기거나 한도에 도달하면 기존 결과와 수집 영상을 활용합니다.</p>
   ${auth&&model.search_stats?`<div class="hint">검색으로 저장한 영상 <b>${model.search_stats.videos.toLocaleString('ko-KR')}개</b>　·　인기 검색어 <b>${model.search_stats.popular}개</b>${model.admin&&model.api?`　·　오늘 남은 새 검색 <b>${model.search_stats.remaining}회</b>`:''}</div>`:''}
   <p>최근 7일 동안 회원 3명 이상이 찾은 주제는 인기 검색어로 집계합니다. 검색용 키가 연결되고 서버가 실행 중일 때 30분마다 확인하고, 마지막 검색 요청 후 24시간이 지난 주제부터 갱신합니다.</p>
-  <p>드라마 쇼츠　<b>${model.drama_stamp?'YouTube 검색 완료 · '+kst(model.drama_stamp)+' KST':'수집 영상에서 선별 중'}</b><br>최근 90일의 드라마 명장면을 하루 한 번 검색하고 영상 제목과 채널을 비교해 추천합니다. 후보가 부족하면 기존 수집 영상도 활용합니다.</p>
+  <p>드라마 쇼츠　<b>${model.drama_stamp?'YouTube 검색 완료 · '+kst(model.drama_stamp)+' KST':model.drama_checked?'선정 영상 정보 확인 · '+esc(model.drama_checked)+' KST':'수집 영상에서 선별 중'}</b><br>최근 90일의 드라마 명장면을 하루 한 번 검색합니다. 후보가 부족하면 미리 선정한 쇼츠의 공개 상태와 통계를 YouTube에서 확인하고 기존 수집 영상도 활용합니다.</p>
   <p class="desc">하루에 새 YouTube 검색은 회원 전체 36회, 드라마와 인기 주제 자동 갱신은 합쳐서 8회까지입니다. 검색 결과와 영상 정보는 최대 28일간 보관하며 최근 300개를 수집 목록에 합칩니다. 서버 초기화 시 검색 자료가 사라질 수 있습니다.</p>
   ${model.admin?'<div class="hint">검색용 키는 Streamlit Secrets의 [youtube] api_key에, 수집용 키는 GitHub Actions의 YOUTUBE_API_KEY에 등록하세요. 코드와 댓글에 키를 남기지 마세요.</div>':''}
   <button class="act" onclick="go(2)">영상 검색</button></section>`

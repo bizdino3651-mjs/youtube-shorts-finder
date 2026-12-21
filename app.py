@@ -53,9 +53,19 @@ def catalog(revision):
     return items, shortdata.sample(items), items[0][5] if items else "", timeline
 
 
+@st.cache_data(ttl=21600, max_entries=1, show_spinner=False)
+def drama_reserve(key, clips):
+    if not key:
+        return []
+    try:
+        return shortdata.video_details(key, clips)
+    except Exception:
+        return []
+
+
 @st.cache_resource(max_entries=3)
-def drama_picks(revision, drama_stamp, _featured, _rows):
-    return drama.pick(_featured, _rows)
+def drama_picks(revision, drama_stamp, reserve, _featured, _rows):
+    return drama.pick(_featured, _rows, reserve=reserve)
 
 
 @st.cache_resource(max_entries=2)
@@ -121,8 +131,11 @@ try:
 except (sqlite3.Error, ValueError, OSError):
     featured = {"rows": [], "stamp": 0}
 model["drama_stamp"] = featured["stamp"]
-dramas = drama_picks(revision, featured["stamp"], featured["rows"], rows)
+reserve = drama_reserve(api_key, tuple(drama.FEATURES)) if len(drama.pick(featured["rows"], [], 6)) < 6 else []
+dramas = drama_picks(revision, featured["stamp"], reserve, featured["rows"], rows)
 model["drama_ids"] = [row[0] for row in dramas]
+model["drama_checked"] = reserve[0][5] if reserve else ""
+model["drama_names"] = {vid: drama.FEATURES[vid] for vid in model["drama_ids"] if vid in drama.FEATURES}
 present = {row[0] for row in model["rows"]}
 additional = [row for row in dramas if row[0] not in present]
 if additional:
@@ -142,5 +155,6 @@ model["open_register"] = st.query_params.get("join") == "1"
 model["open_account"] = st.query_params.get("account") == "1"
 model["open_analysis"] = st.query_params.get("analysis") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
-if service.handle(event, rows + dramas if event and isinstance(event, dict) and event.get("op") == "favorite" else rows):
+lookup = rows + dramas if isinstance(event, dict) and event.get("op") == "favorite" else rows
+if service.handle(event, lookup):
     st.rerun()

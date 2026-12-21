@@ -237,8 +237,16 @@ def youtube(key, query, order="relevance", days=7, longform=False, region="KR"):
         params["publishedAfter"] = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     matches = _fetch(key, "search", **params)
     ids = [item["id"]["videoId"] for item in matches if item.get("id", {}).get("videoId")]
+    return video_details(key, ids, query, longform)
+
+
+def video_details(key, ids, query="", longform=False):
+    """Look up a curated batch by its public IDs, without using search.list."""
     if not ids:
         return []
+    if len(ids) > 50 or any(not VIDEO_ID.fullmatch(vid) for vid in ids):
+        raise ValueError("동영상 ID를 확인해 주세요.")
+    now = datetime.now(timezone.utc)
     details = _fetch(key, "videos", id=",".join(ids), part="snippet,statistics,contentDetails")
     videos = {item["id"]: item for item in details}
     cids = {item["snippet"]["channelId"] for item in details if item.get("snippet", {}).get("channelId")}
