@@ -477,6 +477,53 @@ dialog .flex .pill{flex-shrink:0}.memberState{overflow-wrap:anywhere}
  .passTitle .pill{font-size:12px}
 }
 
+.homeStrip,.homeStrip span,.homeStrip button{display:flex;align-items:center;white-space:nowrap;gap:7px;font-size:13px;font-weight:650;color:#555977}
+.homeStrip{gap:18px}.homeStrip span:not(:only-child){border-right:1px solid var(--line);padding-right:18px}
+.homeStrip svg{width:17px;color:#6952da}.homeStrip b,.homeStrip button:hover{color:var(--deep)}
+main:has(.spotlight){padding-top:calc(var(--bar) + 18px)}
+.spotlight{overflow:hidden;isolation:isolate;position:relative;padding:22px 3.3%;border-radius:20px;color:white;background:radial-gradient(ellipse 44% 135% at 75% 44%,#7154e6 0%,#4a32ad 48%,transparent 90%),linear-gradient(108deg,#191636,#322471 56%,#322279)}
+.spotlight .waves{width:85%;height:110%;position:absolute;right:0;top:-5%;opacity:.45;z-index:-2;stroke:none}
+.spotlight .reels{position:absolute;right:2%;top:0;height:100%;width:43%;stroke:none;pointer-events:none;z-index:-1}
+.welcome{font-weight:550;font-size:14px;display:flex;align-items:center;color:#dcd7ff;line-height:1.4}
+.welcome span{overflow:hidden;white-space:nowrap;max-width:36%;text-overflow:ellipsis;font-weight:750;color:#7dfae1}
+.spotlight h1{font-size:clamp(30px,2.7vw,39px);letter-spacing:-1.7px;margin:2px 0 15px;font-weight:900}
+.spotlight h1 svg{width:.8em;height:.8em;margin-left:9px;fill:#72f7d8;stroke:none;vertical-align:top;margin-top:.12em}
+.spotsearch{position:relative;background:white;color:#24233a;display:flex;align-items:center;box-shadow:0 7px 26px #0c062b30;border-radius:13px;height:49px;gap:11px;width:55%;max-width:605px;padding:5px 5px 5px 16px}
+.spotsearch svg{color:var(--accent);width:21px;height:21px;stroke-width:2.2}
+.spotsearch input{flex:1 1 0;min-width:0;outline:none;margin:0;padding:0;font-weight:550;font-size:15px}
+.spotsearch input::placeholder{color:#7d8094}
+.spotsearch button{background:#6445e8;color:white;height:100%;font-size:14px;padding:0 25px;border-radius:9px;white-space:nowrap}
+.spotsearch button:hover{background:#452ad4}
+.spotsearch:focus-within{box-shadow:0 0 0 3px #77ecda}
+.searchInfo{position:absolute;bottom:3px;left:3.4%;font-size:11px;color:#eeeaff;display:none;line-height:1.3}
+.spotsearch:focus-within+.searchInfo{display:block}
+
+.home .pickBar{margin-block:15px}
+@media(min-width:1000px) and (max-height:820px){
+ .spotlight{padding-block:16px 22px}.spotlight h1{margin-bottom:11px;font-size:32px}.spotsearch{height:46px}
+ .home .pickBar{margin-block:13px}
+ .home .pick .cover{max-height:clamp(225px,35.5vh,305px);width:100%}
+}
+@media(max-width:1230px){.homeStrip span:not(:only-child){display:none}.homeStrip{gap:13px}}
+@media(max-width:1000px){.spotsearch{width:60%}.spotlight .reels{right:0;width:41%}.homeStrip{display:none}}
+@media(max-width:760px){
+ .spotlight{padding:16px 18px 17px;border-radius:16px}.spotlight h1{font-size:26px;margin:3px 0 15px}
+ .welcome{font-size:12px}.spotsearch{width:100%;height:44px;padding-left:12px;gap:8px}
+ .spotsearch button{padding:0 20px}.spotlight .reels{width:43%;height:95px;right:0;top:0}
+ .spotlight .waves{width:98%;right:-19%}.spotsearch input{font-size:16px}.spotsearch input::placeholder{font-size:14px}
+ .spotlight:has(.spotsearch:focus-within){padding-bottom:12px}
+ .searchInfo{position:static;margin:8px 2px 0}.home .pickBar{margin-block:12px}
+ main:has(.spotlight){padding-top:calc(var(--bar) + 13px)}
+}
+@media(max-width:500px){
+ .spotlight h1{font-size:24px}.welcome{font-size:11.5px}.welcome span{max-width:35%}
+ .spotlight .reels{height:86px;right:-4%;width:47%}.spotlight{padding-inline:15px}
+}
+@media(max-width:368px){
+ .spotlight{padding-inline:12px}.spotlight h1{font-size:22px}
+ .welcome{font-size:10.5px}.spotlight .reels{width:42%;right:-3%}
+}
+
 </style>
 <aside><button class="logo" id="wordmark" aria-label="숏파 홈" onclick="go(0)"></button>
 <button class="iconBtn closeRail" aria-label="메뉴 닫기" onclick="document.body.classList.remove('open')">✕</button><nav id="nav" aria-label="숏파 메뉴"></nav><footer id="foot"></footer></aside>
@@ -567,7 +614,7 @@ function toast(msg,wait=3600){
 function send(op,fields={}){
   if(pending||!model.nonce)return
   pending=model.nonce
-  if(op==='search')toast('YouTube에서 영상을 찾고 있습니다…',0)
+  if(op==='search')toast('영상을 찾고 있습니다…',0)
   if(box.open && $('problem'))$('problem').textContent='처리 중…'
   post('setComponentValue',{value:{op,nonce:pending,...fields},dataType:'json'})
   clearTimeout(refreshTimer)
@@ -595,7 +642,7 @@ function chan(i){if(requireMember())openChannel(all[i].c)}
 function set(key,v){if(key==='cat')cat=v;if(key==='mode')mode=v;limit=12;render()}
 function link(a){return 'https://www.youtube.com/watch?v='+a.id}
 function why(a){return (a.speed!==null?`첫 수집 이후 조회수가 ${num(Math.abs(a.v-a.old))}회 ${a.v>=a.old?'늘었어요':'줄었어요'}. 일평균 변화는 ${num(a.speed)}회예요.`:`${a.d?a.d+'초 ':''}영상이 조회수 ${num(a.v)}회를 기록했어요. 수집 기록이 1회라 증가 속도는 아직 알 수 없어요.`)}
-function compare(a){return auth&&a.n>=3&&a.med?`이 채널에서 수집한 영상 ${a.n}개의 조회수 중앙값(${num(a.med)}회) 대비 ${(a.v/a.med).toFixed(1)}배예요.`:`검색 키워드 · ${esc(a.k.split('|').slice(0,3).join(' · '))}`}
+function compare(a){return auth&&a.n>=3&&a.med?`이 채널에서 수집한 영상 ${a.n}개의 조회수 중앙값(${num(a.med)}회) 대비 ${(a.v/a.med).toFixed(1)}배예요.`:a.k?`검색 키워드 · ${esc(a.k.split('|').slice(0,3).join(' · '))}`:'채널 내 비교를 위한 영상이 더 필요해요.'}
 // Keep the full source title in the heading and the copied note. Never splice
 // a truncated title or unmatched quotation mark into a spoken sentence.
 function planTopic(a){
@@ -820,7 +867,7 @@ function analyze(i){
     <div class="insightBar"><h2>${icon(4)}영상 분석</h2><button aria-label="닫기" class="close" onclick="box.close()">${icon(14)}</button></div>
     <div class="channelSummary">
       <button class="insightTitles" onclick="box.close();chan(${a.i})"><span class="channelPic">${esc(Array.from(c.name||'숏')[0])}${c.avatar?`<img alt="" src="${esc(c.avatar)}" onerror="this.remove()">`:''}</span>
-      <span><b>${esc(c.name)}</b><small>${esc(desc)}</small></span></button><div id="channelSave" data-vid="${esc(a.id)}">${saver(a)}</div>
+      <span><b>${esc(c.name)}</b><small>${esc(desc)}</small></span></button><div id="channelSave" data-vid="${esc(a.id)}" data-idx="${a.i}">${saver(a)}</div>
     </div>
     ${channelNumbers(c)}<div id="chartPanel">${plotPanel(a,c,graphMode)}</div>
     ${uploadPattern(c)}
@@ -969,29 +1016,82 @@ function channelsNow(pool){
     <div class="trendWrap">${top.map(({a,speed,n})=>`<button class="panel trendItem" onclick="chan(${a.i})">
     <span class="trendThumb">${imageTag(a)}</span><span><b>${esc(a.c)}</b><small>상승 영상 ${n}개 · 합계 +${num(speed)}회/일</small></span></button>`).join('')}</div>`
 }
-function home(){
-  const day=new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Seoul'})
+function homeStrip(){
+  const today=new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Seoul'})
+  return `<div class="homeStrip"><span>${icon(11)}${today}</span>${auth?`<button onclick="go(5);set('mode',1)">${icon(5)}저장 영상 <b>${mem.v.length}</b></button><button onclick="go(5)">${icon(4)}저장 채널 <b>${mem.c.length}</b></button>`:''}</div>`
+}
+const reelsArt=`<svg class="reels" viewBox="0 0 420 180" aria-hidden="true">
+  <defs>
+    <linearGradient id="air" x1="0" y1="0" x2=".6" y2="1"><stop stop-color="#d5cdff"/><stop offset=".44" stop-color="#9673ff"/><stop offset="1" stop-color="#5636dc"/></linearGradient>
+    <linearGradient id="vid" x1="0" y1=".1" x2=".8" y2="1"><stop stop-color="#ab97ff"/><stop offset=".36" stop-color="#845cff"/><stop offset="1" stop-color="#4524c6"/></linearGradient>
+    <linearGradient id="snow" x1=".55" y1="0" x2=".3" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#bab5ff"/></linearGradient>
+    <linearGradient id="mint" x1="0" y1="1" x2=".3" y2="0"><stop stop-color="#20a6b9"/><stop offset="1" stop-color="#7dffdc"/></linearGradient>
+    <linearGradient id="arc"><stop stop-color="#a59cff" stop-opacity=".2"/><stop offset=".43" stop-color="#f9efff"/><stop offset="1" stop-color="#7ffff5" stop-opacity=".5"/></linearGradient>
+    <path id="star" d="M0-10Q1 0 9 0Q1 1 0 10Q-1 1-9 0Q-1-1 0-10"/>
+    <path id="start" d="M-12-15Q-12-22-5-19L18-5Q26 0 18 5L-5 19Q-12 22-12 15Z"/>
+  </defs>
+  <g transform="translate(212 89) rotate(-13)" stroke="#ded6ff" fill="none" stroke-width=".8">
+    <ellipse rx="183" ry="47" opacity=".29"/><ellipse rx="151" ry="64" opacity=".18"/>
+  </g>
+  <g transform="translate(147 99) rotate(-22)">
+    <rect x="-38" y="-54" rx="13" width="76" height="108" fill="url(#air)" stroke="#c7bdff" stroke-width="1.4"/>
+    <rect x="-32" y="-48" rx="9" width="64" height="96" fill="#3721a5" opacity=".45"/>
+    <g stroke="#ddd6ff" stroke-width="4"><path d="M-21-6V6m8-20V14m8-36V22M3-10V10m8-17V7m8-20V13"/></g>
+  </g>
+  <g transform="translate(283 96) rotate(23)">
+    <rect x="-38" y="-54" rx="13" width="76" height="108" fill="url(#air)" stroke="#c7bdff" stroke-width="1.4"/>
+    <rect x="-32" y="-48" rx="9" width="64" height="96" fill="#35219a" opacity=".55"/>
+    <path d="M-17 7V25M-5 0V25M7-11V25M19-23V25" stroke="url(#mint)" stroke-width="7"/>
+  </g>
+  <g transform="translate(211 87) rotate(7)">
+    <rect x="-49" y="-64" rx="17" width="98" height="137" fill="#331585"/>
+    <rect x="-47" y="-69" rx="16" width="98" height="137" fill="url(#air)" stroke="#ebe4ff" stroke-width="1.7"/>
+    <rect x="-41" y="-63" rx="11" width="86" height="125" fill="url(#vid)" stroke="#6049d6" stroke-width="1"/>
+    <path d="M-41 22V-52Q-41-63-30-63H34Q42-63 44-54Z" fill="white" opacity=".11"/>
+    <circle r="30" cx="2" cy="-3" stroke="#fff" stroke-width="1.3" opacity=".24"/>
+    <use href="#start" transform="translate(1 0)" fill="#331ba9"/><use href="#start" transform="translate(1 -4)" fill="url(#snow)"/>
+    <path d="M-24 42H27" stroke="#bcb8ff" stroke-width="3.7"/><path d="M-24 42H7" stroke="#78fce5" stroke-width="3.7"/><circle cx="7" cy="42" r="3.7" fill="white"/>
+  </g>
+  <path d="M37 124C19 191 325 123 382 59" fill="none" stroke="url(#arc)" stroke-width="1.4"/>
+  <g transform="translate(326 55) rotate(9)"><rect x="-26" y="-22" width="52" height="47" rx="13" fill="#107b97"/><rect x="-26" y="-26" width="52" height="47" rx="13" fill="url(#mint)" stroke="#c7fff5" stroke-width="1.3"/><path d="M-14 6-5-3 1 2 13-11M4-11H13V-2" stroke="#164e70" stroke-width="4"/></g>
+  <use href="#star" transform="translate(104 42) scale(1.1)" fill="#8affe7"/><use href="#star" transform="translate(120 27) scale(.5)" fill="white"/>
+  <use href="#star" transform="translate(350 114)" fill="white"/><circle fill="#93fff2" cx="96" cy="144" r="4"/><circle fill="#c3aeff" cx="279" cy="22" r="3"/>
+</svg>`
+function spotlight(query){
+  const member=auth&&(model.admin?'관리자':model.user?.name)
+  const greeting=member?`<span>${esc(member)}</span>님, 반가워요`:'다음 영상의 아이디어를 찾아보세요'
+  return `<section class="spotlight">${waveArt}${reelsArt}
+    <div class="welcome">${greeting}</div>
+    <h1>오늘의 숏파 픽${spark}</h1>
+    <form class="spotsearch" role="search" onsubmit="event.preventDefault();quickFind()">
+      ${icon(2)}<input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" autocomplete="off" placeholder="키워드로 ${mode?'롱폼':'쇼츠'} 찾기" value="${esc(query)}">
+      <kbd>/</kbd><button type="submit">검색</button>
+    </form>
+    <span class="searchInfo">검색 결과를 회원과 공유하고 검색어 인기도를 집계합니다. 개인정보는 입력하지 마세요.</span>
+  </section>`
+}
+
+function home(query=""){
   const seen=new Set()
   const pool=mode?[...new Map([...liveRows,...data].filter(a=>a.d>180).map(a=>[a.id,a])).values()]:data.filter(a=>a.d<=180)
-  const matched=pool.filter(a=>rx[cat].test(a.text)).sort((a,b)=>mode?b.v-a.v:auth?b.rank-a.rank:a.i-b.i)
+  const filtered=pool.filter(a=>rx[cat].test(a.text))
+  const matched=[...filtered].sort((a,b)=>mode?b.v-a.v:auth?b.rank-a.rank:a.i-b.i)
     .filter(a=>!seen.has(a.c)&&seen.add(a.c))
   if(pickOffset>=matched.length)pickOffset=0
   const rows=matched.slice(pickOffset,pickOffset+3)
   if(rows.length<3&&pickOffset)rows.push(...matched.slice(0,3-rows.length))
-  const caption=mode?'3분을 넘는 영상을 조회수 순으로 골랐어요.':auth?'조회수와 상승세, 영상 길이를 살펴 오늘의 쇼츠를 골랐어요.':'서로 다른 채널의 쇼츠를 보고 나만의 기획을 시작하세요.'
-  return `<section class="hero">${waveArt}<div class="today">${icon(11)}${day}</div>
-      <h1>오늘의 숏파 픽${spark}</h1><p>${caption}</p></section>
+  return `${spotlight(query)}
     ${pickBar(matched.length)}
     <section class="featured"><div class="trio">
     ${rows.length===3?rows.map(poster).join(''):rows.length?`<div class="fewer">${rows.map(card).join('')}</div>`:`<div class="panel empty fewer">${mode?'이 주제의 롱폼이 아직 없어요.':auth?'이 주제에 맞는 영상이 아직 없어요.':'이 주제의 미리보기가 아직 없어요.'}
       <br><br><button class="act" onclick="${cat?"pickTopic('cat',0)":mode?"pickTopic('mode',0)":"go(2)"}">${cat?'전체 주제 보기':mode?'쇼츠 보기':'영상 검색'}</button></div>`}</div>
-      ${pulseBoard(pool)}</section>
-    ${auth?channelsNow(pool):`<div class="row previewNote"><b>${model.user?'미리보기 중입니다.':'신규 가입 즉시 7일 무료!'} 회원은 수집 영상 ${model.count.toLocaleString('ko-KR')}개를 검색하고 저장할 수 있어요.</b><button class="mini" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인'}</button></div>`}
+      ${pulseBoard(filtered)}</section>
+    ${auth?channelsNow(filtered):`<div class="row previewNote"><b>${model.user?'미리보기 중입니다.':'신규 가입 즉시 7일 무료!'} 회원은 수집 영상 ${model.count.toLocaleString('ko-KR')}개를 검색하고 저장할 수 있어요.</b><button class="mini" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인'}</button></div>`}
     <p class="guideNote">최근 수집 ${esc(latest||'기록 없음')} KST · ${mode?'3분 초과 영상':'3분 이하 또는 길이 미확인 영상'} 기준 · 일평균 변화는 첫 수집과 최근 수집 사이의 조회수 차이로 계산합니다.</p>`
 }
 function access(type='login'){
   const owner=type==='owner', join=type==='register'
-  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v6.4</small>':model.open_account&&!join?'내 이용 기간 확인':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v7.0</small>':model.open_account&&!join?'내 이용 기간 확인':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
     ${owner?'':`<div class="seg"><button class="${join?'':'on'}" onclick="access('login')">로그인</button><button class="${join?'on':''}" onclick="access('register')">회원가입</button></div>`}
     ${owner&&!model.configured?'<div class="hint">관리자 비밀번호가 아직 설정되지 않았습니다. 서버 설정을 저장한 후 새로고침해 주세요.</div>':
     `<form id="authform">
@@ -1162,14 +1262,17 @@ function settings(){
   <div class="hint">최근 수집　<b>${esc(latest||'기록 없음')} KST</b>　·　영상 ${model.count.toLocaleString()}개<br>실행 예약　매시간　·　자료 출처　YouTube Data API
   ${lag>4?'<p class="warn">최근 4시간 동안 새 자료가 들어오지 않았습니다. 자동 수집 실행 기록을 확인해 주세요.</p>':''}</div>
   <p class="desc">채널 통계는 추천 채널부터 순차적으로 갱신합니다. 수집 시각은 예약 실행 지연이나 할당량에 따라 달라질 수 있습니다.</p></div>
-  <section class="panel"><h2>YouTube API 키 설정</h2><p>실시간 검색용 서버 키　<b>${model.api?'등록됨':'미등록'}</b></p><p>실시간 검색과 예약 수집은 별도로 동작합니다. 회원은 키를 입력할 필요가 없습니다.</p>
+  <section class="panel"><h2>회원 통합 검색</h2><p>실시간 검색용 서버 키　<b>${model.api?'등록됨':'미등록'}</b></p><p>회원이 같은 키워드와 조건으로 검색하면 6시간 동안 결과를 공유합니다. 연결이 끊기거나 한도에 도달하면 기존 결과와 수집 영상을 활용합니다.</p>
+  ${auth&&model.search_stats?`<div class="hint">검색으로 저장한 영상 <b>${model.search_stats.videos.toLocaleString('ko-KR')}개</b>　·　인기 검색어 <b>${model.search_stats.popular}개</b>${model.admin&&model.api?`　·　오늘 남은 새 검색 <b>${model.search_stats.remaining}회</b>`:''}</div>`:''}
+  <p>최근 7일 동안 회원 3명 이상이 찾은 주제는 인기 검색어로 집계합니다. 검색용 키가 연결되고 서버가 실행 중일 때 30분마다 확인하고, 마지막 검색 요청 후 24시간이 지난 주제부터 갱신합니다.</p>
+  <p class="desc">하루에 새 YouTube 검색은 회원 전체 36회, 인기 주제 갱신은 8회까지입니다. 검색 결과와 영상 정보는 최대 28일간 보관하며 최근 300개를 수집 목록에 합칩니다. 서버 초기화 시 검색 자료가 사라질 수 있습니다.</p>
   ${model.admin?'<div class="hint">검색용 키는 Streamlit Secrets의 [youtube] api_key에, 수집용 키는 GitHub Actions의 YOUTUBE_API_KEY에 등록하세요. 코드와 댓글에 키를 남기지 마세요.</div>':''}
   <button class="act" onclick="go(2)">영상 검색</button></section>`
 }
 function guide(){
   return `<section class="panel copy"><h1>숏파 이용 가이드</h1>
   <div class="tips"><h3>1. 오늘의 숏파 픽</h3><p>분야를 선택하고 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서 채널별 최근 영상 최대 30개의 조회수와 선택 영상의 수집 이력을 볼 수 있습니다. 막대를 누르면 정확한 조회수가 표시됩니다. 기획 노트에서는 맞춤 제안, 비교형, 퀴즈형 중 하나를 골라 20초 촬영 구성을 편집하고 복사할 수 있습니다. 수정한 내용은 창을 닫기 전에 복사하세요.</p></div>
-  <div class="tips"><h3>2. 채널과 소재 발굴</h3><p>영상 검색에서 수집 자료를 먼저 검색해 보세요. 실시간 검색을 선택하면 YouTube의 최신 검색 결과를 불러옵니다. 3분 이하 영상을 쇼츠 후보로 분류하므로 가로 영상도 포함될 수 있습니다.</p></div>
+  <div class="tips"><h3>2. 채널과 소재 발굴</h3><p>홈에서 키워드를 입력해 통합 검색을 시작하세요. 같은 조건의 결과는 6시간 동안 공유합니다. 검색용 키가 없거나 한도에 도달해도 저장된 자료에서 검색할 수 있습니다. 수집 영상 탭에서는 기존 자료만 검색합니다.  3분 이하 영상을 쇼츠 후보로 분류하므로 가로 영상도 포함될 수 있습니다.</p></div>
   <div class="tips"><h3>3. 급상승 영상과 채널 랭킹</h3><p>일평균 조회수 변화는 첫 수집과 최근 수집 사이의 조회수 차이를 경과 일수로 나눈 값입니다. 한 번만 관측된 영상은 증가 속도를 표시하지 않습니다. 같은 이름의 채널은 함께 집계될 수 있습니다.</p></div>
   <div class="tips"><h3>4. 꾸준히 관찰하기</h3><p>북마크 버튼으로 영상을 저장하고 분석 화면에서 채널을 저장하세요. 저장한 채널 소식에서는 숏파가 수집한 영상 중 게시일이 확인된 최근 일주일의 영상을 볼 수 있어요.</p></div>
   <div class="tips"><h3>5. 그래프와 업로드 패턴</h3><p>채널 통계는 최근 공개 영상 중 확인된 최대 50개가 기준입니다. 주 평균은 첫 게시일과 마지막 게시일 사이의 업로드 간격으로 계산합니다. 3분 이하 비율은 길이를 확인한 영상 기준이며 가로 영상도 포함됩니다. ‘숏파 수집분’은 저장한 영상만 집계합니다. 이 영상 추이는 실제 수집 기록 중 최대 30개를 시간 순서대로 보여 줍니다.</p></div>
@@ -1185,17 +1288,22 @@ function render(){
   nav.innerHTML=menus.map((s,i)=>`${sections[i]?`<label>${sections[i]}</label>`:''}<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(i)}${i===8&&model.admin?'회원 및 이용권 관리':s}</button>`).join('')
   const query=$('topQuery')?.value||''
   head.innerHTML=`<button id="burger" aria-label="메뉴" onclick="document.body.classList.toggle('open')">${icon(15)}</button><button class="mobileBrand" aria-label="숏파 홈" onclick="go(0)">${mark}<b>숏파</b></button>
-    <form class="searchbar" role="search" onsubmit="event.preventDefault();quickFind()"><button aria-label="검색">${icon(2)}</button>
+    ${page===0?homeStrip():`<form class="searchbar" role="search" onsubmit="event.preventDefault();quickFind()"><button aria-label="검색">${icon(2)}</button>
       <input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" placeholder="영상, 채널, 키워드 검색" value="${esc(query)}"><kbd>/</kbd>
-    </form>
+    </form>`}
     <div class="right"><button class="sync ${!latest||Date.now()-recent>14400000?'late':''}" aria-label="자동 수집 현황" title="수집 현황 보기" onclick="go(7)"><b>${model.count.toLocaleString('ko-KR')}개 수집</b><span class="countUnit">·</span>${latest?esc(latest.slice(5,16)):'수집 대기'}</button><span class="sep"></span>${profile}</div>`
   $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${who?esc(who[0]):icon(8)}</span><span class="role"><b>${who?esc(who):'미리보기'}</b><small ${model.user?'data-left':''}>${model.admin?'관리자 계정':model.user?passLeft(model.user):'로그인하기'}</small></span>${icon(12)}</button>`
   const intro=page>0&&page<5?`<div class="pageTitle"><h1>${menus[page]}</h1><p>${subs[page]}</p></div>`:''
-  main.innerHTML=`<div class="${page===0?'home':page>=7?'wide narrow':'wide'}">${intro}${page===0?home():page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
+  main.innerHTML=`<div class="${page===0?'home':page>=7?'wide narrow':'wide'}">${intro}${page===0?home(query):page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
 }
 function quickFind(){
   const query=$('topQuery').value.trim()
-  if(query){$('topQuery').value='';openKeyword(query)}
+  if(query){
+    if(!requireMember())return
+    if(pending){toast('이전 요청을 처리 중이에요. 잠시 후 다시 검색해 주세요.');return}
+    $('topQuery').value=''
+    finderViews.smart(query,page===0?mode:0)
+  }
   else {go(2);$('fd-query')?.focus()}
 }
 document.addEventListener('keydown',e=>{
@@ -1212,12 +1320,18 @@ window.addEventListener('message',e=>{
   if(!m||m.nonce===model.nonce)return
   const firstRender=!model.nonce
   const prev=model.user?.name||model.admin
-  const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.active===m.active&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
+  const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.count===m.count&&model.api===m.api
+    && JSON.stringify(model.rows?.slice(-300))===JSON.stringify(m.rows?.slice(-300))
+    && JSON.stringify(model.live)===JSON.stringify(m.live)&&model.active===m.active&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
   ingest(m)
   if(box.open && $('channelSave')?.dataset?.vid){
-    const item=all.find(row=>row.id===$('channelSave').dataset.vid)
-    if(item) $('channelSave').innerHTML=saver(item)
-    else box.close()
+    const {idx,vid}=$('channelSave').dataset
+    if(all[idx]?.id===vid) $('channelSave').innerHTML=saver(all[idx])
+    else {
+      const item=all.find(row=>row.id===vid)
+      if(item)analyze(item.i)
+      else box.close()
+    }
   }
   const f=m.feedback
   if(pending&&pending!==m.nonce){pending='';clearTimeout(refreshTimer)}
@@ -1234,7 +1348,11 @@ window.addEventListener('message',e=>{
     if(!f.ok&&box.open&&$('problem'))$('problem').textContent=f.message
     else if(f.op!=='refresh'||!f.ok)toast(f.message)
   }
-  if(prev&&!m.user&&!m.admin && box.open)box.close()
+  if(prev&&prev!==(m.user?.name||m.admin)){
+    if($('topQuery'))$('topQuery').value=''
+    if(box.open)box.close()
+    resetDiscover()
+  }
   if(firstRender&&(m.manage_members&&m.admin||m.open_account&&m.user))page=8
   if(sameView&&!firstRender)return
   render()

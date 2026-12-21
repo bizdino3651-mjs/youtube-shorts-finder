@@ -3,6 +3,9 @@ import hashlib
 import json
 import os
 import tempfile
+import threading
+import weakref
+from functools import partial
 from pathlib import Path
 
 import streamlit as st
@@ -10,6 +13,7 @@ import streamlit.components.v1 as components
 
 import shortdata
 from membership import Store
+from search_store import SearchStore, refresh_popular
 from service import Service
 
 ROOT = Path(__file__).resolve().parent
@@ -74,9 +78,17 @@ def secret(name, section=None):
     return os.getenv(name, "").strip() if not section else ""
 
 
-@st.cache_data(ttl=900, max_entries=128, show_spinner=False)
-def search(query, order, days, longform, region):
-    return shortdata.youtube(api_key, query, order, days, longform, region)
+@st.cache_resource(max_entries=1)
+def shared_search(schema_version, key):
+    # Cache across sessions. If the resource is evicted, the weakly referenced
+    # worker exits on its next tick. It never calls Streamlit from a thread.
+    engine = SearchStore(database(schema_version))
+    engine.fetch = None
+    if key:
+        engine.fetch = partial(shortdata.youtube, key)
+        threading.Thread(target=refresh_popular, args=(weakref.ref(engine),),
+                         name="shortpa-popular", daemon=True).start()
+    return engine
 
 
 api_key = secret("api_key", "youtube") or secret("YOUTUBE_API_KEY")
@@ -87,7 +99,8 @@ view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
-service = Service(database(schema_version=3), session, admin, bool(api_key), search)
+searches = shared_search(4, api_key)
+service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches)
 rows, preview, latest, timeline = catalog(tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                                      for p in shortdata.files_for(CSV) if p.exists()))
 try:

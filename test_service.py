@@ -1,11 +1,13 @@
 """Run with python -m unittest test_service. No live services."""
 import secrets
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from membership import Store
+from search_store import SearchStore
 from service import Service
 
 
@@ -57,7 +59,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(data["rows"], PREVIEW)
         self.assertEqual(data["saved"], [])
         self.assertEqual(data["marks"], {"k": [], "c": []})
-        for key in ("users", "payments", "live", "query"):
+        for key in ("users", "payments", "live", "query", "search_meta", "search_stats"):
             self.assertNotIn(key, data)
         for hidden in (self.key, self.password, PRIVATE[0], LIVE[0]):
             self.assertNotIn(hidden, repr(data))
@@ -311,6 +313,180 @@ class ServiceTest(unittest.TestCase):
         self.member.api = False
         self.event(self.member, "search", False, query="동물")
         self.search.assert_not_called()
+
+    def shared(self, *, api=True):
+        store = Mock(spec=["request", "recent", "stats"])
+        store.stats.return_value = dict(videos=8, popular=2, remaining=5, user="hidden_user",
+                                        query="private_query")
+        store.recent.return_value = []
+        store.request.return_value = dict(rows=[LIVE], source="youtube", stamp=int(time.time()))
+        service = Service(self.db, {}, self.key, api, self.search, search_store=store)
+        return service, store
+
+    def test_members_share_one_fetch_and_one_automatic_refresh(self):
+        store = SearchStore(self.db)
+        now = int(time.time())
+        with patch("time.time", return_value=now):
+            for i, query in enumerate(["오로라   TV", "오로라 tv", "오로라 TV"]):
+                member = Service(self.db, {}, self.key, True, self.search, search_store=store)
+                self.event(member, "register", name="testmember"+str(i), password=self.password)
+                before = self.model(member)
+                if i:
+                    self.assertEqual(before["rows"][-1][0], LIVE[0])
+                    self.assertNotIn("오로라", repr(before))
+                self.event(member, "search", query=query, order="viewCount", days=0, region="KR")
+                after = self.model(member)
+                self.assertEqual(after["search_meta"]["source"], "cache" if i else "youtube")
+                self.assertEqual(after["live"][0][8], query)
+                self.assertEqual(after["rows"][-1][8], "")
+                self.assertEqual(after["count"], len(ROWS)+1)
+            self.assertEqual(self.search.call_count, 1)
+            self.assertEqual(store.stats(), dict(videos=1, popular=1, remaining=35))
+            self.assertIsNone(store.refresh_one(self.search))
+        with patch("time.time", return_value=now+86401):
+            self.assertEqual(store.refresh_one(self.search)["source"], "youtube")
+            self.assertEqual(self.search.call_count, 2)
+            self.assertIsNone(store.refresh_one(self.search))
+            self.assertEqual(store.stats()["videos"], 1)
+
+    def test_shared_search_access_and_account_transitions(self):
+        member, store = self.shared()
+        self.assert_limited(member)
+        self.event(member, "local_term", False, query="공개")
+        self.db.register(self.name, self.password, trial=False)
+        self.event(member, "login", name=self.name, password=self.password)
+        self.assert_limited(member)
+        self.event(member, "local_term", False, query="대기")
+        self.assertFalse(store.mock_calls)
+        self.event(self.admin, "grant", name=self.name, plan="week",
+                   expected_state="pending", expected_expires=0)
+        event = self.event(member, "search", query="  고양이  ", name="@owner",
+                           order="date", days=30, longform=True, region="JP")
+        self.assertFalse(member.handle(event, ROWS))
+        store.request.assert_called_once_with(self.name, "고양이", "date", 30, True, "JP", self.search)
+        data = self.model(member)
+        self.assertEqual(data["query"], "고양이")
+        self.assertEqual(data["live"], [LIVE])
+        self.assertEqual(data["search_meta"], {"source": "youtube", "stamp": store.request.return_value["stamp"]})
+        self.assertEqual(data["search_stats"], dict(videos=8, popular=2, remaining=5))
+        self.assertNotIn("private_query", repr(data))
+        self.assertNotIn("hidden_user", repr(data))
+        self.event(member, "favorite", vid=LIVE[0])
+        self.assertEqual(self.db.favorites(self.name)[0]["video_id"], LIVE[0])
+        self.event(self.admin, "state", name=self.name, state="suspended")
+        store.reset_mock()
+        self.assert_limited(member)
+        self.assertFalse(store.mock_calls)
+        self.event(self.admin, "state", name=self.name, state="approved")
+        self.assertEqual(self.model(member)["search_meta"], {})
+        self.assertEqual(self.model(member)["live"], [])
+        self.event(member, "owner", password=self.key)
+        self.event(member, "search", query="쇼츠")
+        store.request.assert_called_once_with("@owner", "쇼츠", "relevance", 7, False, "KR", self.search)
+        self.event(member, "login", name=self.name, password=self.password)
+        self.assertEqual(self.model(member)["query"], "")
+        self.assertEqual(self.model(member)["search_meta"], {})
+        self.event(member, "search", query="여행")
+        self.event(member, "logout")
+        self.assert_limited(member)
+        self.assertFalse({"query", "results", "search_meta", "search_at", "local_term_at"} & member.s.keys())
+
+    def test_recent_video_merge_privacy_and_favorites(self):
+        member, store = self.shared()
+        self.event(member, "register", name=self.name, password=self.password)
+        fresh = row("recent12345", "새 영상")
+        fresh[8] = "다른 회원의 검색어"
+        store.recent.return_value = [row(PRIVATE[0], "중복"), fresh, fresh]
+        data = self.model(member)
+        store.recent.assert_called_once_with(limit=300)
+        self.assertEqual(data["rows"][:2], ROWS)
+        self.assertEqual(len(ROWS), 2)
+        self.assertEqual(data["count"], 3)
+        self.assertEqual(data["rows"][2][0], fresh[0])
+        self.assertEqual(data["rows"][2][8], "")
+        self.assertNotIn("다른 회원의 검색어", repr(data))
+        self.assertEqual(fresh[8], "다른 회원의 검색어")
+        self.event(member, "favorite", vid=fresh[0])
+        self.assertEqual(self.db.favorites(self.name)[0]["keyword"], "")
+        self.event(member, "owner", password=self.key)
+        self.event(member, "favorite", vid=fresh[0])
+        self.assertEqual(self.model(member)["saved"][0]["video_id"], fresh[0])
+        store.recent.return_value = []
+        self.event(member, "favorite", vid=fresh[0])
+        self.assertEqual(self.model(member)["saved"], [])
+
+    def test_local_term_has_no_fetch_and_independent_cooldown(self):
+        member, store = self.shared()
+        self.event(member, "register", name=self.name, password=self.password)
+        now = int(time.time())
+        with patch("service.time.time", return_value=now):
+            self.model(member)
+            self.event(member, "refresh")
+            self.event(member, "local_term", False, query=" ")
+            self.event(member, "local_term", False, query="여행", days=True)
+            store.request.assert_not_called()
+            self.event(member, "local_term", query="  여행 ", region="US", order="viewCount", days=0)
+            store.request.assert_called_once_with(self.name, "여행", "viewCount", 0, False, "US", None)
+            self.assertEqual(self.model(member)["live"], [])
+            self.assertEqual(self.model(member)["search_meta"], {})
+            self.event(member, "local_term", False, query="연속")
+            self.event(member, "search", query="쇼츠")
+            self.event(member, "search", False, query="연속")
+            self.assertEqual(self.model(member)["query"], "")
+            self.assertEqual(self.model(member)["search_meta"], {})
+            self.assertEqual(store.request.call_count, 2)
+        with patch("service.time.time", return_value=now + 2):
+            self.event(member, "local_term", query="영화")
+            self.event(member, "search", False, query="연속")
+        with patch("service.time.time", return_value=now + 5):
+            self.event(member, "search", query="동물")
+        self.search.assert_not_called()
+
+    def test_cached_fallbacks_and_stale_search_expiry(self):
+        member, store = self.shared(api=False)
+        self.event(member, "register", name=self.name, password=self.password)
+        now = int(time.time())
+        for index, source in enumerate(("cache", "limited", "stale", "catalog")):
+            when = now + index * 5
+            has_rows = source in ("cache", "stale")
+            stamp = when - 3600 if has_rows else 0
+            store.request.return_value = dict(rows=[LIVE], stamp=stamp, source=source, username="not_public")
+            with patch("service.time.time", return_value=when):
+                self.event(member, "search", query=source)
+                store.request.assert_called_with(self.name, source, "relevance", 7, False, "KR", None)
+                model = self.model(member)
+                self.assertEqual(model["live"], [LIVE] if has_rows else [])
+                self.assertEqual(model["query"], source)
+                self.assertEqual(model["search_meta"], {"source": source, "stamp": stamp})
+        store.request.return_value = dict(rows=[LIVE], source="stale", stamp=now + 21 - 28 * 86400)
+        with patch("service.time.time", return_value=now + 20):
+            self.event(member, "search", query="만료 예정")
+            self.assertEqual(self.model(member)["live"], [LIVE])
+        with patch("service.time.time", return_value=now + 21):
+            self.event(member, "favorite", False, vid=LIVE[0])
+            self.assertEqual(self.model(member)["live"], [])
+            self.assertEqual(self.model(member)["query"], "")
+            self.assertEqual(self.model(member)["search_meta"], {})
+        with patch("service.time.time", return_value=now + 25):
+            self.event(member, "search", query="만료")
+            self.assertEqual(self.model(member)["search_meta"], {"source": "catalog", "stamp": 0})
+            self.assertEqual(self.model(member)["live"], [])
+        self.search.assert_not_called()
+
+    def test_failed_search_clears_previous_results(self):
+        member, store = self.shared()
+        self.event(member, "register", name=self.name, password=self.password)
+        now = int(time.time())
+        with patch("service.time.time", return_value=now):
+            self.event(member, "search", query="예전 검색")
+        with patch("service.time.time", return_value=now + 5):
+            store.request.side_effect = ValueError("private_error")
+            self.event(member, "search", False, query="새 검색")
+            model = self.model(member)
+            self.assertNotIn("private_error", repr(model))
+            self.assertEqual(model["live"], [])
+            self.assertEqual(model["query"], "")
+            self.assertEqual(model["search_meta"], {})
 
 
 if __name__ == "__main__":

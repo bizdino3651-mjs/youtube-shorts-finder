@@ -4,6 +4,7 @@ import hmac
 import json
 import re
 import secrets
+import sqlite3
 import time
 
 
@@ -15,6 +16,8 @@ def _text(v, limit=128):
 
 ADMIN_MIN_LENGTH = 12
 PASS_LABELS = {"week": "7일", "month": "1개월", "year": "1년", "lifetime": "평생 무료"}
+SEARCH_TTL = 28 * 86400
+RECENT_LIMIT = 300
 
 
 def _admin_key(secret):
@@ -24,11 +27,12 @@ def _admin_key(secret):
 
 
 class Service:
-    def __init__(self, store, session, owner_secret, api_enabled, search):
+    def __init__(self, store, session, owner_secret, api_enabled, search, search_store=None):
         self.db = store
         self.s = session
         self.api = bool(api_enabled)
         self.search = search
+        self.search_store = search_store
         self.owner = _admin_key(owner_secret)
         self.s.setdefault("nonce", secrets.token_hex(16))
 
@@ -44,8 +48,47 @@ class Service:
                 pass
         return None
 
+    def _clear_search(self):
+        for key in ("results", "query", "search_meta"):
+            self.s.pop(key, None)
+
+    def _live(self, now):
+        stamp = self.s.get("search_meta", {}).get("stamp") or self.s.get("search_at", 0)
+        if stamp <= now - SEARCH_TTL:
+            self._clear_search()
+        return self.s.get("results", [])
+
+    def _recent(self):
+        if self.search_store is None:
+            return []
+        try:
+            recent = self.search_store.recent(limit=RECENT_LIMIT)
+        except (sqlite3.Error, OSError):
+            return []
+        # Only share public video fields, never the search term that found a video.
+        return [[*r[:8], "", *r[9:]] for r in recent[:RECENT_LIMIT]
+                if isinstance(r, (list, tuple)) and len(r) == 15]
+
+    def _extend_catalog(self, data):
+        seen = {r[0] for r in data["rows"]}
+        extra = []
+        for row in self._recent():
+            if row[0] not in seen:
+                extra.append(row)
+                seen.add(row[0])
+        if extra:
+            data["rows"] = [*data["rows"], *extra]
+            data["count"] = len(data["rows"])
+        try:
+            stats = self.search_store.stats()
+        except (sqlite3.Error, OSError):
+            return
+        data["search_stats"] = {k: stats[k] for k in ("videos", "popular", "remaining")
+                                if type(stats.get(k)) is int}
+
     def reset(self):
-        for key in ("name", "until", "owner", "owner_until", "results", "query", "search_at"):
+        self._clear_search()
+        for key in ("name", "until", "owner", "owner_until", "search_at", "local_term_at"):
             self.s.pop(key, None)
 
     def model(self, rows, preview, stamp):
@@ -72,11 +115,13 @@ class Service:
                 with self.db._db() as db:
                     db.execute("CREATE TABLE IF NOT EXISTS owner_videos (vid TEXT PRIMARY KEY, obj TEXT)")
                     data["saved"] = [json.loads(r[0]) for r in db.execute("SELECT obj FROM owner_videos ORDER BY rowid DESC")]
-            data["live"] = self.s.get("results", [])
+            if self.search_store is not None:
+                self._extend_catalog(data)
+            data["live"] = self._live(data["server_time"])
             data["query"] = self.s.get("query", "")
+            data["search_meta"] = self.s.get("search_meta", {})
         else:
-            self.s.pop("results", None)
-            self.s.pop("query", None)
+            self._clear_search()
         return data
 
     def handle(self, event, rows):
@@ -97,6 +142,51 @@ class Service:
         self.s["feedback"] = dict(id=nonce, ok=ok, message=msg, op=op)
         return True
 
+    def _search(self, name, e, now, *, local):
+        if not local and self.search_store is not None:
+            self._clear_search()
+        query = _text(e.get("query"), 80).strip()
+        if self.search_store is None and (local or not self.api):
+            raise ValueError("YouTube 검색 키가 연결되지 않았습니다. 수집 자료를 검색해 주세요.")
+        if not query:
+            raise ValueError("검색어를 입력해 주세요.")
+        throttle, seconds = ("local_term_at", 2) if local else ("search_at", 5)
+        if throttle in self.s and self.s[throttle] + seconds > now:
+            raise ValueError(f"{seconds}초 뒤 다시 검색해 주세요.")
+        order, days = e.get("order", "relevance"), e.get("days", 7)
+        region, longform = e.get("region", "KR"), e.get("longform") is True
+        if (order not in ("relevance", "date", "viewCount") or type(days) is not int
+                or not 0 <= days <= 3650 or not re.fullmatch("[A-Z]{2}", _text(region, 2))):
+            raise ValueError("검색 조건을 확인해 주세요.")
+        self.s[throttle] = now
+        if self.search_store is None:
+            self._clear_search()
+            found = self.search(query, order, days, longform, region)
+            self.s.update(results=found, query=query)
+            return f"YouTube에서 영상 {len(found)}개를 찾았습니다."
+
+        fetch = self.search if self.api and not local else None
+        try:
+            result = self.search_store.request(name, query, order, days, longform, region, fetch)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            raise ValueError("검색 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.") from exc
+        if local:
+            return "수집 영상에서 검색했습니다."
+        source, stamp = result["source"], result["stamp"]
+        if source in ("youtube", "cache", "stale") and stamp <= now - SEARCH_TTL:
+            source, stamp = "catalog", 0
+        found = [] if source in ("catalog", "limited") else result["rows"]
+        messages = {
+            "youtube": f"YouTube에서 영상 {len(found)}개를 찾았습니다.",
+            "cache": f"최근 검색 결과에서 영상 {len(found)}개를 찾았습니다.",
+            "stale": f"실시간 조회가 어려워 이전 검색 결과 {len(found)}개를 표시합니다.",
+            "catalog": "실시간 결과가 없어 수집 영상에서 검색합니다.",
+            "limited": "실시간 검색 한도에 도달해 수집 영상에서 검색합니다.",
+        }
+        message = messages[source]
+        self.s.update(results=found, query=query, search_meta={"source": source, "stamp": stamp})
+        return message
+
     def execute(self, op, e, rows):
         now = int(time.time())
         if op == "logout":
@@ -104,6 +194,8 @@ class Service:
             return "로그아웃했습니다."
         if op == "refresh":
             return "최신 상태를 확인했습니다."
+        if op in ("login", "register", "owner"):
+            self._clear_search()
         if op == "owner":
             if not self.owner:
                 raise ValueError("서버에서 관리자 비밀번호를 설정해 주세요.")
@@ -164,28 +256,11 @@ class Service:
             self.db.request_payment(user["name"])
             return "가상 결제를 신청했습니다. 실제 청구는 없습니다."
         if not (self.admin() or user and user["active"]):
+            self._clear_search()
             raise ValueError("사용 가능한 이용권이 필요합니다.")
         name = user["name"] if user else "@owner"
-        if op == "search":
-            query = _text(e.get("query"), 80).strip()
-            if not self.api:
-                raise ValueError("YouTube 검색 키가 연결되지 않았습니다. 수집 자료를 검색해 주세요.")
-            if not query:
-                raise ValueError("검색어를 입력해 주세요.")
-            if self.s.get("search_at", 0) + 5 > now:
-                raise ValueError("5초 뒤 다시 검색해 주세요.")
-            self.s["search_at"] = now
-            self.s["results"] = []
-            self.s["query"] = ""
-            order = e.get("order", "relevance")
-            days = e.get("days", 7)
-            region = e.get("region", "KR")
-            if (order not in ("relevance", "date", "viewCount") or type(days) is not int
-                    or not 0 <= days <= 3650 or not re.fullmatch("[A-Z]{2}", _text(region, 2))):
-                raise ValueError("검색 조건을 확인해 주세요.")
-            found = self.search(query, order, days, e.get("longform") is True, region)
-            self.s.update(results=found, query=query)
-            return f"YouTube에서 영상 {len(found)}개를 찾았습니다."
+        if op in ("search", "local_term"):
+            return self._search(name, e, now, local=op == "local_term")
         if op == "mark":
             kind, val = e.get("kind"), _text(e.get("val"), 200).strip()
             if not val or kind not in ("k", "c"):
@@ -197,8 +272,10 @@ class Service:
             return "즐겨찾기에 저장했습니다."
         if op == "favorite":
             vid = _text(e.get("vid"), 11)
-            row = next((r for source in (self.s.get("results", []), rows)
+            row = next((r for source in (self._live(now), rows)
                         for r in source if r[0] == vid), None)
+            if row is None:
+                row = next((r for r in self._recent() if r[0] == vid), None)
             video = dict(video_id=vid)
             if row:
                 video.update(title=row[1],channel_title=row[2],view_count=row[3],timestamp=row[5],

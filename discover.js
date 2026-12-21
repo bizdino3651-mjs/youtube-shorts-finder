@@ -53,6 +53,16 @@ const finderViews = (() => {
   .fd .fd-hint{gap:7px;align-items:flex-start;flex-wrap:nowrap}
   .fd .fd-hint svg{margin-top:3px;color:#8c92a7}
   .fd .fd-hint button{color:var(--fd-positive);font-weight:650;padding:0 2px}
+  .fd .fd-privacy{font-size:12px;line-height:1.65;color:#626a81;margin:16px 0 0}
+  .fd .fd-origin{border-radius:13px;background:#eafaf6;color:#166957;line-height:1.6;font-size:13px;padding:14px 17px;gap:9px 18px}
+  .fd .fd-origin.pending,.fd .fd-origin.fallback{background:#f0edff;color:#5039b2}
+  .fd .fd-origin.stale{background:#fff5df;color:#81551c}
+  .fd .fd-origin>div:first-child{flex:1 1 265px}
+  .fd .fd-origin strong{font-size:14px;font-weight:750;display:block}
+  .fd .fd-origin a,.fd .fd-origin button{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:6px 10px;border-radius:9px;font-size:13px;font-weight:700;background:white;color:#5138b9;text-decoration:none}
+  .fd .fd-origin svg{width:14px;height:14px}
+  .fd .fd-origin .fd-inline{gap:7px}
+  .fd .fd-sf .fd-search .fd-submit{flex-shrink:0}
   .fd .fd-tags{margin:19px 0}
   .fd .fd-tags b{font-size:13px;color:#565c73}
   .fd .fd-tags button{font-size:13px;color:var(--fd-positive);background:#f0edff;padding:6px 11px;border-radius:22px}
@@ -194,14 +204,15 @@ const finderViews = (() => {
   const byDaily=(a,b)=>((b.speed??-Infinity)-(a.speed??-Infinity)) || byViews(a,b);
   let s;
   function reset() {
-    s={topic:0,mode:0,bracket:0,sort:0,region:0,period:0,source:0,days:0,cap:0,range:0,order:0,
-       query:'',channel:'',needle:'',searched:false,limit:12};
+    s={topic:0,mode:0,bracket:0,sort:0,region:0,period:0,source:1,days:0,cap:0,range:0,order:0,
+       query:'',channel:'',needle:'',searched:false,limit:12,request:'',failed:false};
   }
   reset();
   function choose(k,v){
-    if(k==='mode'&&page===2)s.searched=false;
-    if(k==='source' && k in s && s.source!==v) {
-      s.days=v?2:0; s.order=0; s.searched=false; s.channel='';
+    if(k==='mode'&&page===2&&s.mode!==v&&s.source)s.searched=false;
+    if(k==='source'&&s.source!==v){
+      s.mode=v?(s.mode===1?1:0):2;
+      s.channel='';s.days=s.region=s.order=0;s.searched=false;
     }
     s[k]=v; s.limit=12; render();
   }
@@ -233,21 +244,33 @@ const finderViews = (() => {
     return data.filter(a=>!ids.has(a.id)).concat(liveRows);
   };
   function channel(name){
-    go(2);s.channel=name;s.searched=true;render();
+    go(2); s.source=0; s.mode=2; s.channel=name; s.searched=true; render();
   }
   function keyword(word){
-    go(2);s.query=word.trim();s.searched=true;render();
+    go(2); s.source=0; s.mode=2; s.query=word.trim(); s.searched=true; render();
+  }
+  function submit(word){
+    const query=String(word??'').trim();
+    if(query.length>80){toast('검색어는 80자까지 입력해 주세요.');return false;}
+    if(s.source&&!query){$('fd-query')?.focus();return false;}
+    if(s.source&&pending){toast('이전 요청을 처리하고 있어요. 잠시 후 다시 검색해 주세요.');return false;}
+    s.query=query; s.limit=12; s.searched=true; s.failed=false;
+    s.request=s.source?model.nonce:'';
+    if(query&&!pending){
+      send(s.source?'search':'local_term',{query,order:['viewCount','date','relevance'][s.order],
+        days:durations[s.days],longform:s.mode===1,region:regions[s.region]||'KR'});
+    }
+    render();
+    return false;
+  }
+  function smart(word,mode=0){
+    if(!requireMember())return false;
+    go(2);s.mode=mode===1?1:0;
+    return submit(word);
   }
   function find(){
     if(!requireMember())return false;
-    s.query=$('fd-query').value.trim();s.limit=12;
-    if(s.source){
-      if(!model.api){render();return false;}
-      if(!s.query){$('fd-query').focus();return false;}
-      s.searched=true;
-      send('search',{query:s.query,order:['viewCount','date','relevance'][s.order],days:durations[s.days],longform:!!s.mode,region:regions[s.region]||'KR'});
-    }else{s.searched=true;render();}
-    return false;
+    return submit($('fd-query').value);
   }
   function suggestions(){
     if(!auth || s.source)return '';
@@ -262,36 +285,97 @@ const finderViews = (() => {
     }
     return words.size?`<div class="fd-inline fd-tags"><b>수집 키워드</b>${[...words].map(k=>`<button data-word="${esc(k)}" onclick="openKeyword(this.dataset.word)">${esc(k)}</button>`).join('')}</div>`:'';
   }
-  function searchPage(){
-    const live=!!s.source, noKey=live&&!model.api;
+  function searchBar(){
+    const live=!!s.source;
     const channelName=s.channel?`<div class="fd-inline fd-rule"><button type="button" class="fd-secondary" onclick="finderViews.choose('channel','')">${esc(s.channel)} ${draw('M6 6l12 12M6 18 18 6')}</button><small class="fd-note">이 채널에서 검색 중</small></div>`:'';
-    const bar=`<form class="fd-pane fd-sf" onsubmit="return finderViews.find()">
-      <div class="fd-row">${chips('source',['수집 영상','YouTube 실시간'],'검색 범위','fd-segments')}${resetButton}</div>
-      ${live?`<div class="fd-inline fd-live-opts">${chips('mode',['쇼츠','롱폼'],'영상 형식')}<select aria-label="검색 지역" onchange="finderViews.draft('region',+this.value)">${opts('region',regionLabels.map((x,i)=>i?x:'기본 · 한국'))}</select></div>`:''}
+    const scope=live?'YouTube와 숏파에 저장된 영상에서 찾습니다.':'수집 영상의 제목, 채널명, 키워드에서 찾습니다.';
+    return `<form class="fd-pane fd-sf" onsubmit="return finderViews.find()">
+      <div class="fd-row">${chips('source',['수집 영상','통합 검색'],'검색 범위','fd-segments')}${resetButton}</div>
+      <div class="fd-inline fd-live-opts">${chips('mode',live?['쇼츠','롱폼']:['쇼츠','롱폼','전체'],'영상 형식')}<select aria-label="${live?'검색 지역':'채널 국가'}" onchange="finderViews.draft('region',+this.value)">${opts('region',regionLabels.map((x,i)=>i?x:live?'기본 · 한국':'전체 국가'))}</select></div>
       ${channelName}
-      <div class="fd-search"><div class="fd-input">${icon(2)}<input id="fd-query" type="search" maxlength="80" aria-label="쇼츠 검색어" placeholder="${live?'YouTube 검색어':s.channel?'채널 내 검색':'제목, 채널명, 키워드'}" value="${esc(s.query)}" oninput="finderViews.draft('query',this.value)" ${live?'required':''}></div>
-      <button type="submit" class="fd-submit" ${noKey?'disabled':''}>검색</button></div>
+      <div class="fd-search"><div class="fd-input">${icon(2)}<input id="fd-query" type="search" maxlength="80" aria-label="영상 검색어" placeholder="${live?'찾고 싶은 키워드, 영상, 채널':s.channel?'채널 내 검색':'제목, 채널명, 키워드'}" value="${esc(s.query)}" oninput="finderViews.draft('query',this.value)" ${live?'required':''}></div>
+      <button type="submit" class="fd-submit">검색</button></div>
       <div class="fd-grid">
       ${field('days',live?'업로드 기간':'수집 기간',dateLabels)}
       ${field('cap','최대 구독자 수',['제한 없음','1만 명','5만 명','10만 명','50만 명','100만 명'])}
       ${field('range','조회수 범위',['제한 없음','1만 회 미만','1만~5만 회','5만~10만 회','10만~30만 회','30만~100만 회','100만 회 이상'])}
       ${field('order','정렬 기준',live?['조회수순','최신순','관련성순']:['조회수순','최근 수집순','급등순'])}</div>
+      <p class="fd-privacy">${scope} 회원끼리 영상 결과를 공유하고 검색어 인기도를 집계합니다. 개인별 검색 내역은 다른 회원에게 공개하지 않습니다. 개인정보는 입력하지 마세요.</p>
     </form>`;
-    if(noKey)return bar+hint(`실시간 검색용 API 키가 연결되지 않았어요. <button onclick="finderViews.choose('source',0)">수집 영상 검색</button>${model.admin?`<button onclick="go(7)">연결 상태 보기</button>`:''}`);
-    if(!s.searched)return bar+hint(live?'YouTube에서 직접 찾을 검색어를 입력하세요.':'검색어를 비우면 선택한 조건에 맞는 모든 영상을 볼 수 있어요. 구독자 수를 제한하면 구독자 수가 공개된 채널만 보여요.')+suggestions();
-    if(!auth)return bar+gate();
-    if(live&&liveQuery!==s.query)return bar+hint('아직 실시간 검색 결과가 없어요.');
+  }
+  // Bind the response to the submitted request, including retries of the same phrase.
+  function origin(){
+    if(!s.source)return 'local';
+    if(s.request&&s.request===model.nonce)return pending?'pending':'failed';
+    if(s.request){
+      const f=model.feedback;
+      if(f&&(!f.ok||f.op!=='search'||f.id!==s.request))s.failed=true;
+      s.request='';
+    }
+    if(s.failed||liveQuery!==s.query)return 'failed';
+    const source=model.search_meta?.source;
+    return ['youtube','cache','stale','catalog','limited'].includes(source)?source:'failed';
+  }
+  function status(source){
+    if(source==='local')return '';
+    const stamp=model.search_meta?.stamp;
+    const time=Number.isFinite(stamp)&&stamp>0?`${kst(stamp)} (한국 시간) 기준`:'조회 시각 미확인';
+    const [title,detail,tone]={
+      youtube:['YouTube 검색 결과',time,''],
+      cache:['숏파에 저장된 YouTube 검색 결과',time,''],
+      stale:['이전에 저장한 검색 결과',`${time} · 지금은 YouTube에서 새로 불러올 수 없어요.`,'stale'],
+      limited:['수집 영상 검색','YouTube 검색 한도에 도달해 숏파에 저장된 영상만 검색했어요.','fallback'],
+      catalog:['수집 영상 검색',model.api?'YouTube 응답을 받지 못해 숏파에 저장된 영상만 검색했어요.':'YouTube 검색이 연결되지 않아 숏파에 저장된 영상만 검색했어요.','fallback'],
+      failed:['통합 검색을 완료하지 못했어요','잠시 후 다시 검색하거나 수집 영상에서 찾아보세요.','fallback']
+    }[source];
+    const link='https://www.youtube.com/results?search_query='+encodeURIComponent(s.query.replace(/[\uD800-\uDFFF]/gu,'�'));
+    const note=(source==='limited'||source==='catalog')?(s.region?' 선택한 국가의 채널만 표시합니다.':' 모든 국가의 채널을 포함합니다.'):'';
+    return `<div class="fd-row fd-origin ${tone}" role="status"><div><strong>${title}</strong>${detail}${note}</div>
+      <div class="fd-inline"><button type="button" onclick="finderViews.local()">수집 영상 검색</button><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">YouTube에서 직접 검색 ${draw('M6 18 18 6M6 6h12v12')}</a></div></div>`;
+  }
+  function local(){
+    if(!requireMember())return;
+    const input=$('fd-query').value;
+    s.source=0;s.mode=2;s.days=s.order=s.region=0;s.channel='';
+    return submit(input);
+  }
+  function matching(source){
+    const remote=['youtube','cache','stale'].includes(source),local=source==='local';
     const words=s.query.toLowerCase().split(/\s+/);
     const low=thresholds[s.range],high=thresholds[s.range+1];
-    const pool=live?liveRows:s.channel||s.cap?combined():data;
-    const since=Date.now()-durations[s.days]*864e5;
-    const results=pool.filter(a=>(!s.channel||s.channel===a.c)&&
-      (live||words.every(w=>a.text.includes(w)))&&(!s.cap||a.sub!=null&&a.sub<=maxima[s.cap])&&
-      (!s.range||a.v>=low&&a.v<high)&&(!s.days||live||KST(a.last)>=since));
-    if(!live||s.order!==2)results.sort([byViews,(a,b)=>KST(live?b.pub:b.last)-KST(live?a.pub:a.last),byDaily][s.order]);
+    const pool=remote?liveRows:local&&s.channel?combined():data;
+    const since=(model.server_time?model.server_time*1000:Date.now())-durations[s.days]*864e5;
+    const dateOf=a=>KST(local?a.last:a.pub)||0;
+    const results=pool.filter(a=>
+      (s.mode===2||(s.mode===1?a.d>180:a.d>0&&a.d<=180))&&
+      (!s.channel||s.channel===a.c)&&
+      (remote||!s.region||a.country===regions[s.region])&&
+      (remote||words.every(w=>a.text.includes(w)))&&
+      (!s.cap||a.sub!=null&&a.sub<=maxima[s.cap])&&
+      (!s.range||a.v>=low&&a.v<high)&&(!s.days||dateOf(a)>=since));
+    if(s.order===0)results.sort(byViews);
+    else if(s.order===1)results.sort((a,b)=>dateOf(b)-dateOf(a)||byViews(a,b));
+    else if(local)results.sort(byDaily);
+    else if(!remote){
+      const score=a=>words.reduce((n,w)=>n+(a.t.toLowerCase().includes(w)?2:a.c.toLowerCase().includes(w)?1:0),0);
+      results.sort((a,b)=>score(b)-score(a)||byViews(a,b));
+    }
+    return results;
+  }
+  function searchPage(){
+    const bar=searchBar();
+    if(!auth)return bar+gate();
+    if(!s.searched){
+      if(!s.source)return bar+hint('검색어를 비우면 선택한 조건에 맞는 모든 수집 영상을 볼 수 있어요.')+suggestions();
+      return bar+hint(model.api?'키워드를 입력해 YouTube에서 영상을 찾으세요. 최근에 검색한 주제는 저장된 결과로 빠르게 보여드려요.':'YouTube 검색이 연결되지 않았어요. 숏파에 저장된 검색 결과와 수집 영상에서 찾을 수 있어요.');
+    }
+    const source=origin();
+    if(source==='pending')return bar+`<div class="fd-origin pending" role="status">‘${esc(s.query)}’ 영상을 찾고 있어요…</div>`;
+    if(source==='failed')return bar+status(source);
+    const results=matching(source);
     const saved=mem.k.includes(s.query);
     const button=s.query?`<button class="fd-secondary ${saved?'saved':''}" aria-pressed="${saved}" data-word="${esc(s.query)}" onclick="if(requireMember())saveKeyword(this.dataset.word)">${icon(5)} 키워드 ${saved?'저장됨':'저장'}</button>`:'';
-    return bar+heading('검색 결과',results.length,button)+
+    return bar+status(source)+heading('검색 결과',results.length,button)+
       (results.length?results.slice(0,s.limit).map(a=>card(a)).join('')+more(results.length):
       empty('조건에 맞는 영상이 없어요',s.cap?'최대 구독자 수를 제한 없음으로 바꿔 보세요.':'기간을 늘리거나 다른 검색어를 입력해 보세요.','finderViews.clear()','조건 초기화'));
   }
@@ -301,8 +385,8 @@ const finderViews = (() => {
     const bar=`<div class="fd-pane fd-toolbar">${chips('mode',['쇼츠','롱폼','전체'],'영상 형식','fd-segments')}${chips('sort',['급등순','조회수순','최신순'],'정렬 기준')}${refresh}</div>`;
     if(!auth)return bar+gate();
     if(!rows.length){
-      const live=s.mode===1&&model.api;
-      return bar+empty('조건에 맞는 영상이 없어요',live?'YouTube 실시간 검색에서 롱폼을 찾아보세요.':'형식이나 정렬 기준을 넓혀 보세요.',live?'finderViews.liveLong()':'finderViews.allVideos()',live?'롱폼 검색':'전체 영상 보기');
+      const live=s.mode===1;
+      return bar+empty('조건에 맞는 영상이 없어요',live?'통합 검색에서 롱폼을 찾아보세요.':'형식이나 정렬 기준을 넓혀 보세요.',live?'finderViews.liveLong()':'finderViews.allVideos()',live?'롱폼 검색':'전체 영상 보기');
     }
     const note=['첫 수집부터 최근 수집까지 하루 평균 조회수가 늘어난 순서예요.','마지막으로 수집한 조회수가 높은 순서예요.','최근에 수집한 순서로 정렬했어요.'][s.sort];
     const tiles=rows.slice(0,s.limit).map((a,i)=>`<article class="fd-tile">
@@ -362,8 +446,8 @@ const finderViews = (() => {
     if(!auth)return bar+gate();
     if(!groups.length){
       const long=ranking?s.mode===2:s.mode===1;
-      const canSearch=model.api && (s.region||s.bracket||long);
-      return bar+empty('조건에 맞는 채널이 없어요',canSearch?'YouTube 실시간 검색에서 다른 영상을 찾아보세요.':'국가와 구독자 수는 정보가 있는 영상만 비교해요. 선택한 조건을 넓혀 보세요.',canSearch?long?'finderViews.liveLong()':'finderViews.liveSearch()':'finderViews.clear()',canSearch?'실시간 검색':'조건 초기화');
+      const canSearch=s.region||s.bracket||long;
+      return bar+empty('조건에 맞는 채널이 없어요',canSearch?'통합 검색에서 다른 영상을 찾아보세요.':'국가와 구독자 수는 정보가 있는 영상만 비교해요. 선택한 조건을 넓혀 보세요.',canSearch?long?'finderViews.liveLong()':'finderViews.liveSearch()':'finderViews.clear()',canSearch?'통합 검색':'조건 초기화');
     }
     const high=groups.reduce((n,g)=>Math.max(n,g.speed||0),0);
     const list=groups.slice(0,s.limit).map(({a,n,speed,sub},j)=>`<div class="fd-channel">
@@ -379,7 +463,7 @@ const finderViews = (() => {
       hint('같은 채널명의 영상별 일평균 조회수 변화를 합산했어요. 첫 수집과 최근 수집 기록이 모두 있어야 변화량을 계산할 수 있어요.')+more(groups.length);
   }
   return {
-    reset,channel,keyword,choose,find,draft,
+    reset,channel,keyword,smart,choose,find,draft,local,
     saveQuery(){if(requireMember())saveKeyword(s.query);},
     clear(){reset();render();},
     more(){s.limit+=12;render();},
