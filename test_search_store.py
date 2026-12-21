@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from membership import Store
 from search_store import SearchStore, _pacific_day
+from shortdata import SearchQuotaError
 
 
 def utc(s):
@@ -171,6 +172,55 @@ class SearchStoreTests(unittest.TestCase):
         self.clock.return_value += 3600
         self.assertEqual(self.search.stats()["remaining"], 36)
         self.assertEqual(self.request("more")["source"], "youtube")
+
+    def test_upstream_quota_shared_until_pacific_midnight_preserves_cache(self):
+        # Simulate two workers sharing one SQLite store across midnight in PDT.
+        self.clock.return_value = self.start - 7 * 3600
+        self.request("예전 결과")
+        self.clock.return_value = self.start
+        self.request("최근 결과")
+        for user in ("one", "two", "three"):
+            self.request("인기 주제", None, user)
+        depleted = Mock(side_effect=SearchQuotaError("private error"))
+        self.assertEqual(self.search.refresh_drama(depleted)["source"], "limited")
+        self.assertEqual(depleted.call_count, 1)
+        other = SearchStore(self.db)
+        fetch = Mock(side_effect=video)
+        self.clock.return_value = utc("2027-05-01 06:59:59")
+        self.assertTrue(other.paused())
+        self.assertEqual(other.stats()["remaining"], 0)
+        self.assertEqual(self.request("최근 결과", fetch, "other")["source"], "cache")
+        self.assertEqual(self.request("예전 결과", fetch, "other")["source"], "stale")
+        self.assertEqual(self.request("신규 검색", fetch, "other")["source"], "limited")
+        self.assertIsNone(other.refresh_one(fetch))
+        self.assertEqual(other.refresh_drama(fetch)["source"], "limited")
+        fetch.assert_not_called()
+        self.clock.return_value += 1
+        self.assertFalse(other.paused())
+        self.assertEqual(other.stats()["remaining"], 36)
+        self.assertEqual(other.refresh_drama(fetch)["source"], "youtube")
+        self.assertEqual(other.refresh_one(fetch)["source"], "youtube")
+        self.assertEqual(self.request("신규 검색", fetch, "other")["source"], "youtube")
+        self.assertEqual(fetch.call_count, 3)
+
+    def test_reset_retries_quota_failure_without_repeating_successful_topics(self):
+        self.clock.return_value = self.start - 7 * 3600
+        self.assertEqual(self.search.refresh_drama(video)["source"], "youtube")
+        self.clock.return_value = self.start
+        for user in ("one", "two", "three"):
+            self.request("인기 주제", None, user)
+        depleted = Mock(side_effect=SearchQuotaError("daily quota"))
+        self.assertEqual(self.search.refresh_one(depleted)["source"], "limited")
+        self.assertIsNone(self.search.refresh_one(depleted))
+        self.assertEqual(depleted.call_count, 1)
+        # The stored drama is older than its 6h member cache, but the successful
+        # scheduled refresh remains within the separate 24h cooldown.
+        self.clock.return_value = utc("2027-05-01 07:00:00")
+        fetch = Mock(side_effect=video)
+        self.assertEqual(self.search.refresh_drama(fetch)["source"], "stale")
+        self.assertEqual(self.search.refresh_one(fetch)["source"], "youtube")
+        self.assertIsNone(self.search.refresh_one(fetch))
+        fetch.assert_called_once_with("인기 주제", "date", 7, False, "KR")
 
     def test_background_budget_ranking_and_user_search_cooldown(self):
         for i in range(10):

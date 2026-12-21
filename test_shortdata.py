@@ -174,6 +174,28 @@ class TestData(unittest.TestCase):
         self.assertEqual(d._seconds("P2D"), 172800)
 
     @patch("shortdata.http.client.HTTPSConnection")
+    def test_only_confirmed_daily_search_quota_is_a_pause_signal(self, connection):
+        response = connection.return_value.getresponse.return_value
+        for status, endpoint, reason, expected in (
+            (403, "search", "quotaExceeded", d.SearchQuotaError),
+            (429, "search", "dailyLimitExceeded", d.SearchQuotaError),
+            (403, "search", "forbidden", ValueError),
+            (429, "search", "rateLimitExceeded", ValueError),
+            (403, "videos", "quotaExceeded", ValueError),
+            (429, "channels", "dailyLimitExceeded", ValueError),
+        ):
+            with self.subTest(status=status, endpoint=endpoint, reason=reason):
+                response.status = status
+                response.read.return_value = (
+                    '{"error":{"errors":[{"reason" : "%s","message":"private message"}]}}' % reason
+                ).encode()
+                with self.assertRaises(ValueError) as error:
+                    d._fetch("mockSecret", endpoint)
+                self.assertIs(type(error.exception), expected)
+                self.assertNotIn("private message", str(error.exception))
+                self.assertNotIn("mockSecret", str(error.exception))
+
+    @patch("shortdata.http.client.HTTPSConnection")
     def test_safe_error(self, connection):
         conn = connection.return_value
         conn.getresponse.return_value.status = 403

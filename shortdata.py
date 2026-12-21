@@ -185,6 +185,10 @@ def sample(rows):
     return list(picks.values())[:24-len(tail)] + tail
 
 
+class SearchQuotaError(ValueError):
+    """A confirmed daily search limit, as opposed to a temporary outage."""
+
+
 def _fetch(key, endpoint, **params):
     """Send credentials to the fixed HTTPS origin only. Never echo API bodies."""
     conn = http.client.HTTPSConnection("www.googleapis.com", timeout=12)
@@ -194,6 +198,10 @@ def _fetch(key, endpoint, **params):
         response = conn.getresponse()
         raw = response.read(2_000_000)
         if response.status in (403, 429):
+            if endpoint == "search" and re.search(
+                rb'"reason"\s*:\s*"(?:quotaExceeded|dailyLimitExceeded)"', raw
+            ):
+                raise SearchQuotaError("오늘의 YouTube 검색 한도에 도달했습니다.")
             raise ValueError("YouTube 요청이 제한됐습니다. 일일 할당량과 API 키 권한을 확인해 주세요.")
         if response.status in (400, 401):
             raise ValueError("YouTube API 키와 검색 조건을 확인해 주세요.")

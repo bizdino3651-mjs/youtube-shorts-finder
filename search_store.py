@@ -8,7 +8,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from shortdata import VIDEO_ID
+from shortdata import SearchQuotaError, VIDEO_ID
 
 try:
     _PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS search_calls (
     background INTEGER, stamp INTEGER, busy INTEGER
 );
 CREATE INDEX IF NOT EXISTS search_call_time ON search_calls(stamp);
+CREATE TABLE IF NOT EXISTS search_pause (id INTEGER PRIMARY KEY, day TEXT NOT NULL);
 """
 _RETENTION = (("search_cache", 28), ("search_videos", 28), ("search_votes", 7), ("search_calls", 2))
 _POPULAR = """
@@ -75,6 +76,8 @@ def _next_cleanup(db, now):
 
 
 def _remaining(db, now, background):
+    if db.execute("SELECT 1 FROM search_pause WHERE day=?", (_pacific_day(now),)).fetchone():
+        return 0
     used = db.execute("SELECT count(*) FROM search_calls WHERE day=? AND background=?",
                       (_pacific_day(now), background)).fetchone()[0]
     return max(0, _BUDGET[background] - used)
@@ -165,6 +168,11 @@ class SearchStore:
             cache = db.execute("SELECT * FROM search_cache WHERE key=?", (key,)).fetchone()
         return _reply(cache, "", now)
 
+    def paused(self):
+        with self.store._db() as db:
+            return bool(db.execute("SELECT 1 FROM search_pause WHERE day=?",
+                                   (_pacific_day(time.time()),)).fetchone())
+
     def _vote(self, db, user, topic, filters, now):
         member = self._token("member:" + unicodedata.normalize("NFC", user.strip().casefold()))
         day = (now + 9 * 3600) // _DAY
@@ -209,20 +217,28 @@ class SearchStore:
                         "SELECT 1 FROM search_calls WHERE term=? AND stamp>?", (topic, now - _DAY)
                 ).fetchone()):
                     return _reply(cache, own_query, now)
+                requested_day = _pacific_day(now)
                 call = db.execute("INSERT INTO search_calls(key,term,day,background,stamp,busy) "
                                   "VALUES(?,?,?,?,?,1)",
-                                  (key, topic, _pacific_day(now), background, now)).lastrowid
+                                  (key, topic, requested_day, background, now)).lastrowid
 
         if waiting is not None:
             return self._wait(waiting, key, own_query)
+        exhausted = False
         try:
             rows = _clean(fetch(query, order, days, longform, region))
+        except SearchQuotaError:
+            exhausted, rows = True, None
         except Exception:
             # A failed network request still consumes a search. Never expose its body.
             rows = None
         now = int(time.time())
         with self.store._db(True) as db:
             db.execute("UPDATE search_calls SET busy=0 WHERE id=?", (call,))
+            if exhausted:
+                db.execute("UPDATE search_calls SET term='' WHERE id=?", (call,))
+                db.execute("INSERT OR REPLACE INTO search_pause VALUES (1,?)", (requested_day,))
+                return _reply(cache, own_query, now, "limited")
             if rows is None:
                 return _reply(cache, own_query, now)
             data = json.dumps(rows, ensure_ascii=False)

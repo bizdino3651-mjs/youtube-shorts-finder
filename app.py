@@ -13,6 +13,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 import drama
+import landing
 import shortdata
 from membership import Store
 from search_store import SearchStore, refresh_popular
@@ -50,7 +51,7 @@ def assets(shell, script):
 def catalog(revision):
     timeline = {}
     items = shortdata.load_catalog(CSV, timeline=timeline)
-    return items, shortdata.sample(items), items[0][5] if items else "", timeline
+    return items, shortdata.sample(items), items[0][5] if items else "", timeline, landing.overview(items)
 
 
 @st.cache_data(ttl=21600, max_entries=1, show_spinner=False)
@@ -116,39 +117,45 @@ view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
-searches = shared_search(5, api_key)
+searches = shared_search(6, api_key)
 service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches)
 revision = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                  for p in shortdata.files_for(CSV) if p.exists())
-rows, preview, latest, timeline = catalog(revision)
+rows, preview, latest, timeline, overview = catalog(revision)
 try:
     model = service.model(rows, preview, latest)
 except ValueError:
     service.reset()
     model = service.model(rows, preview, latest)
-try:
-    featured = searches.drama_results()
-except (sqlite3.Error, ValueError, OSError):
-    featured = {"rows": [], "stamp": 0}
-model["drama_stamp"] = featured["stamp"]
-reserve = drama_reserve(api_key, tuple(drama.FEATURES)) if len(drama.pick(featured["rows"], [], 6)) < 6 else []
-dramas = drama_picks(revision, featured["stamp"], reserve, featured["rows"], rows)
-model["drama_ids"] = [row[0] for row in dramas]
-model["drama_checked"] = reserve[0][5] if reserve else ""
-model["drama_names"] = {vid: drama.FEATURES[vid] for vid in model["drama_ids"] if vid in drama.FEATURES}
-present = {row[0] for row in model["rows"]}
-additional = [row for row in dramas if row[0] not in present]
-if additional:
-    model["rows"] = model["rows"] + additional
-    if model["active"]:
-        model["count"] = len(model["rows"])
-channels, vid_channels = profiles(PROFILES.stat().st_mtime_ns if PROFILES.exists() else None)
-# Restrict preview charts to the same video and channel IDs as the preview.
-shown = model["rows"] + model.get("live", [])
-model["channel_map"] = {r[0]: vid_channels[r[0]] for r in shown if r[0] in vid_channels}
-shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
-model["channel_charts"] = {c: channels[c] for c in shown_channels if c and c in channels}
-model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in timeline}
+dramas = []
+if not model["admin"] and model["user"] is None:
+    # Public, read-only summary derived solely from the scheduled catalog.
+    model["overview"] = overview
+else:
+    try:
+        featured = searches.drama_results()
+        model["search_paused"] = searches.paused()
+    except (sqlite3.Error, ValueError, OSError):
+        featured = {"rows": [], "stamp": 0}
+    model["drama_stamp"] = featured["stamp"]
+    reserve = drama_reserve(api_key, tuple(drama.FEATURES)) if len(drama.pick(featured["rows"], [], 6)) < 6 else []
+    dramas = drama_picks(revision, featured["stamp"], reserve, featured["rows"], rows)
+    model["drama_ids"] = [row[0] for row in dramas]
+    model["drama_checked"] = reserve[0][5] if reserve else ""
+    model["drama_names"] = {vid: drama.FEATURES[vid] for vid in model["drama_ids"] if vid in drama.FEATURES}
+    present = {row[0] for row in model["rows"]}
+    additional = [row for row in dramas if row[0] not in present]
+    if additional:
+        model["rows"] = model["rows"] + additional
+        if model["active"]:
+            model["count"] = len(model["rows"])
+    channels, vid_channels = profiles(PROFILES.stat().st_mtime_ns if PROFILES.exists() else None)
+    # Restrict preview charts to the same video and channel IDs as the preview.
+    shown = model["rows"] + model.get("live", [])
+    model["channel_map"] = {r[0]: vid_channels[r[0]] for r in shown if r[0] in vid_channels}
+    shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
+    model["channel_charts"] = {c: channels[c] for c in shown_channels if c and c in channels}
+    model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in timeline}
 model["open_admin"] = st.query_params.get("admin") == "1"
 model["manage_members"] = model["open_admin"] and st.query_params.get("manage") == "1"
 model["open_register"] = st.query_params.get("join") == "1"

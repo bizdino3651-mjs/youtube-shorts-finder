@@ -18,6 +18,7 @@ ADMIN_MIN_LENGTH = 12
 PASS_LABELS = {"week": "7일", "month": "1개월", "year": "1년", "lifetime": "평생 무료"}
 SEARCH_TTL = 28 * 86400
 RECENT_LIMIT = 300
+GUEST_OPS = ("login", "register", "owner", "refresh", "logout")
 
 
 def _admin_key(secret):
@@ -94,6 +95,17 @@ class Service:
     def model(self, rows, preview, stamp):
         member = self.member()
         owner = self.admin()
+        if not owner and member is None:
+            # The introduction page needs only the authentication controls. Do
+            # not serialize a preview or replay private feedback after timeout.
+            self._clear_search()
+            feedback = self.s.get("feedback")
+            if feedback and feedback.get("op") not in GUEST_OPS:
+                feedback = None
+            return dict(nonce=self.s["nonce"], active=False, admin=False, user=None,
+                        configured=bool(self.owner), admin_min=ADMIN_MIN_LENGTH,
+                        rows=[], count=0, latest="", saved=[], marks={"k": [], "c": []},
+                        feedback=feedback, server_time=int(time.time()))
         active = bool(owner or member and member["active"])
         data = dict(nonce=self.s["nonce"], active=active, admin=owner, configured=bool(self.owner),
                     user=member, api=self.api, rows=rows if active else preview, count=len(rows),
@@ -189,6 +201,12 @@ class Service:
 
     def execute(self, op, e, rows):
         now = int(time.time())
+        user = None
+        if op not in GUEST_OPS and not self.admin():
+            user = self.member()
+            if user is None:
+                self._clear_search()
+                raise ValueError("로그인 후 이용해 주세요.")
         if op == "logout":
             self.reset()
             return "로그아웃했습니다."
@@ -251,7 +269,6 @@ class Service:
                 return "가상 결제를 승인했습니다. 한 달 이용권이 적용됐습니다."
             self.db.reject(e["pid"])
             return "이용권 신청을 반려했습니다."
-        user = self.member()
         if op == "pay" and user:
             self.db.request_payment(user["name"])
             return "가상 결제를 신청했습니다. 실제 청구는 없습니다."

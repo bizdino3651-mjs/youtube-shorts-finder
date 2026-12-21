@@ -56,7 +56,15 @@ class ServiceTest(unittest.TestCase):
         data = self.model(service)
         self.assertFalse(data["active"])
         self.assertFalse(data["admin"])
-        self.assertEqual(data["rows"], PREVIEW)
+        if data["user"] is None:
+            self.assertEqual(data["rows"], [])
+            self.assertEqual((data["count"], data["latest"]), (0, ""))
+            self.assertNotIn("api", data)
+            self.assertNotIn("payment", data)
+            self.assertNotIn(PREVIEW[0][0], repr(data))
+        else:
+            self.assertEqual(data["rows"], PREVIEW)
+            self.assertEqual((data["count"], data["latest"]), (len(ROWS), STAMP))
         self.assertEqual(data["saved"], [])
         self.assertEqual(data["marks"], {"k": [], "c": []})
         for key in ("users", "payments", "live", "query", "search_meta", "search_stats"):
@@ -142,6 +150,39 @@ class ServiceTest(unittest.TestCase):
     def activate(self):
         self.event(self.admin, "confirm", pid=self.order())
         self.assertTrue(self.model(self.member)["active"])
+
+    def test_guest_can_only_authenticate_and_cannot_read_shared_data(self):
+        guest, store = self.shared()
+        guest.s.update(results=[LIVE], query="비공개", search_meta={"stamp": int(time.time())},
+                       feedback={"op": "grant", "message": "비공개"})
+        state = self.model(guest)
+        self.assertNotIn("비공개", repr(state))
+        self.assertEqual(set(state), {"nonce", "user", "admin", "active", "configured",
+                                      "admin_min", "server_time", "feedback", "rows",
+                                      "latest", "count", "saved", "marks"})
+        self.assert_limited(guest)
+        for op in ("local_term", "pay", "confirm", "reject", "grant", "state",
+                   "unknown", "search", "favorite", "mark"):
+            self.event(guest, op, False, query="숨김", name="@owner", vid=LIVE[0], admin=True)
+            self.assertEqual(guest.s["feedback"]["message"], "로그인 후 이용해 주세요.")
+        self.event(guest, "refresh")
+        self.assertEqual(self.model(guest)["feedback"]["op"], "refresh")
+        self.event(guest, "logout")
+        self.event(guest, "login", False, name=self.name, password=self.password)
+        self.assertFalse(self.model(guest)["feedback"]["ok"])
+        self.assertFalse(store.mock_calls)
+        self.search.assert_not_called()
+
+    def test_expired_admin_feedback_is_not_sent_to_the_guest(self):
+        self.register()
+        self.event(self.admin, "grant", name=self.name, plan="week",
+                   expected_state="pending", expected_expires=0)
+        self.assertIn(self.name, self.model(self.admin)["feedback"]["message"])
+        with patch("time.time", return_value=self.admin.s["owner_until"]):
+            guest = self.model(self.admin)
+            self.assertIsNone(guest["feedback"])
+            self.assertNotIn(self.name, repr(guest))
+            self.assertEqual(guest["rows"], [])
 
     def test_public_and_pending_cannot_see_member_data(self):
         self.assert_limited(self.public)
