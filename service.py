@@ -18,7 +18,7 @@ def _text(v, limit=128):
 ADMIN_MIN_LENGTH = 12
 # Public repository: keep the owner's login name out of the UI and source.
 # This identifies the account only. The password stays in server secrets.
-OWNER_ID_DIGEST = "8e152fc1deb4e38f46f94e89e3512c754db7f86bc4575a3c31f75e47957dc11d"
+OWNER_ID_DIGEST = "7d520139061a63e4e85e26506b80e7712a438253f6cff9565b3db626d8c5a898"
 LOGIN_ERROR = "아이디 또는 비밀번호를 확인해 주세요."
 PASS_LABELS = {"week": "7일", "month": "1개월", "year": "1년", "lifetime": "평생 무료"}
 SEARCH_TTL = 28 * 86400
