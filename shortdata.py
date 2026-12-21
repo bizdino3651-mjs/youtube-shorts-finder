@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import http.client
 import json
 import math
+from pathlib import Path
 import re
 from urllib.parse import urlencode
 
@@ -38,15 +39,41 @@ def _count(value, default=0):
         return default
 
 
+def files_for(base_path):
+    """Base archive, then monthly UTC snapshots starting in January 2027."""
+    base = Path(base_path)
+    monthly = sorted(
+        path for path in (base.parent / "history").glob("shorts_*.csv")
+        if re.fullmatch(r"shorts_[0-9]{4}-(0[1-9]|1[0-2])\.csv", path.name)
+        and path.name >= "shorts_2027-01.csv" and path.is_file()
+    )
+    return [base, *monthly]
+
+
+def load_catalog(base_path):
+    """Merge every snapshot into one row per video, including cross-month growth."""
+    return _read_files(files_for(base_path))
+
+
 def load(path):
+    """Read a single CSV without searching for adjacent monthly files."""
+    return _read_files([path])
+
+
+def _read_files(paths):
+    found, metadata_stamps = {}, {}
+    for path in paths:
+        _merge(path, found, metadata_stamps)
+    return sorted(found.values(), key=lambda r: r[5], reverse=True)
+
+
+def _merge(path, found, metadata_stamps):
     """Read UTC snapshots in any order. Legacy 60-second placeholders become zero."""
-    found = {}
-    metadata_stamps = {}
     try:
         with open(path, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             if reader.fieldnames is None:
-                return []
+                return
             if not FIELDS.issubset(reader.fieldnames):
                 raise ValueError("수집 파일의 열 이름을 확인해 주세요.")
             for entry in reader:
@@ -88,18 +115,18 @@ def load(path):
                         _count(comments), country, cid,
                     ]
     except FileNotFoundError:
-        return []
+        return
     except (OSError, UnicodeError, csv.Error):
         raise ValueError("수집 파일을 읽을 수 없습니다. UTF-8 CSV 파일을 확인해 주세요.") from None
-    return sorted(found.values(), key=lambda r: r[5], reverse=True)
 
 
 def sample(rows):
-    """Return only a limited public preview with different channels and topics."""
+    """Select diverse short videos and append up to three longer videos."""
     shorts = [r for r in rows if 0 <= r[4] <= 180]
-    if not shorts:
+    longer = [r for r in rows if r[4] > 180]
+    if not shorts and not longer:
         return []
-    latest = datetime.fromisoformat(max(r[5] for r in shorts))
+    latest = datetime.fromisoformat(max(r[5] for r in shorts + longer))
 
     def rank(r):
         last = datetime.fromisoformat(r[5])
@@ -108,7 +135,13 @@ def sample(rows):
         score = math.log10(1 + r[3]) + math.log10(1 + daily)
         return score + 2 * bool(re.search("[가-힣]", r[1])) - min(4, (latest - last).days / 7)
 
-    shorts.sort(key=rank, reverse=True)
+    def priority(r):
+        # Two observations permit a measured growth comparison. A hidden
+        # subscriber count is not evidence of a small channel.
+        small = r[9] is not None and 0 <= r[9] <= 100_000
+        return small and r[5] > r[6] and r[3] > r[7], rank(r)
+
+    shorts.sort(key=priority, reverse=True)
     picks, channels = {}, set()
     for row in shorts:
         key = row[14] or row[2]
@@ -126,7 +159,16 @@ def sample(rows):
             waiting = rest
         if not waiting:
             break
-    return list(picks.values())[:24]
+    longer.sort(key=rank, reverse=True)
+    representatives = {}
+    for row in longer:
+        representatives.setdefault(row[14] or row[2] or row[0], row)
+        if len(representatives) == 3:
+            break
+    tail = list(representatives.values())
+    if len(tail) < 3:
+        tail += [r for r in longer if r not in tail][:3-len(tail)]
+    return list(picks.values())[:24-len(tail)] + tail
 
 
 def _fetch(key, endpoint, **params):

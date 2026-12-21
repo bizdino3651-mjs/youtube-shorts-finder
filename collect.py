@@ -77,8 +77,29 @@ def tracked(latest, now):
     return list(dict.fromkeys(ids + others))[:100]
 
 
-def collect_shorts(path="shorts_history.csv", now=None, key=None):
-    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+def _utc(now):
+    now = now or datetime.now(timezone.utc)
+    return now.astimezone(timezone.utc) if now.tzinfo else now.replace(tzinfo=timezone.utc)
+
+
+def collect_archive(root=".", now=None, key=None):
+    """Keep the original archive through 2026, then start one file per UTC month."""
+    root = Path(root)
+    now = _utc(now)
+    baseline = root / "shorts_history.csv"
+    if now.year < 2027:
+        return collect_shorts(baseline, now, key)
+    folder = root / "history"
+    folder.mkdir(parents=True, exist_ok=True)
+    current = folder / now.strftime("shorts_%Y-%m.csv")
+    # Bound hourly reads, while retaining every older file for the app's archive.
+    previous = sorted(p for p in folder.glob("shorts_[0-9][0-9][0-9][0-9]-[0-9][0-9].csv")
+                      if p.name < current.name)
+    return collect_shorts(current, now, key, previous=[baseline, *previous[-2:]])
+
+
+def collect_shorts(path="shorts_history.csv", now=None, key=None, *, previous=()):
+    now = _utc(now)
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     key = (key or os.getenv("YOUTUBE_API_KEY", "")).strip()
     if not key:
@@ -88,6 +109,10 @@ def collect_shorts(path="shorts_history.csv", now=None, key=None):
     if any(row[0][:13] == stamp[:13] for row in latest.values()):
         print("이번 UTC 시간대 수집이 이미 완료됐습니다.")
         return 0
+    for archive in previous:
+        for vid, stats in history(archive).items():
+            if vid not in latest or stats[0] > latest[vid][0]:
+                latest[vid] = stats
     hour = int(now.timestamp()) // 3600
     # Two search requests per scheduled run. Quota is shared with manual searches.
     searches = (
@@ -151,9 +176,9 @@ def collect_shorts(path="shorts_history.csv", now=None, key=None):
         ])
     extend(path, new_rows)
     added = len(selected.keys() - latest.keys())
-    print(f"UTC {stamp} | 신규 영상 {added}개, 기존 영상 갱신 {len(selected)-added}개")
+    print(f"UTC {stamp} | {path.name} | 신규 영상 {added}개, 기존 영상 갱신 {len(selected)-added}개")
     return len(new_rows)
 
 
 if __name__ == "__main__":
-    collect_shorts()
+    collect_archive()

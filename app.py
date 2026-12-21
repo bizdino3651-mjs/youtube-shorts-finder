@@ -35,9 +35,9 @@ def assets(shell, script):
     return str(folder)
 
 
-@st.cache_resource
+@st.cache_resource(max_entries=2)
 def catalog(revision):
-    items = shortdata.load(CSV)
+    items = shortdata.load_catalog(CSV)
     return items, shortdata.sample(items), items[0][5] if items else ""
 
 
@@ -71,7 +71,8 @@ if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
 service = Service(database(), session, admin, bool(api_key), search)
-rows, preview, latest = catalog(CSV.stat().st_mtime_ns if CSV.exists() else 0)
+rows, preview, latest = catalog(tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
+                                     for p in shortdata.files_for(CSV) if p.exists()))
 try:
     model = service.model(rows, preview, latest)
 except ValueError:

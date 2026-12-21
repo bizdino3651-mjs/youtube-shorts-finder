@@ -1,0 +1,180 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+import shortdata as d
+
+
+class TestData(unittest.TestCase):
+    def test_order(self):
+        with tempfile.TemporaryDirectory() as base:
+            p = Path(base) / "small.csv"
+            self.assertEqual(d.load(p), [])
+            with p.open("w", newline="", encoding="utf-8-sig") as fp:
+                wr = csv.writer(fp)
+                wr.writerow("timestamp,keyword,video_id,title,channel_title,view_count,duration_sec".split(","))
+                for i in [2, 5, 1, 4, 3]:
+                    wr.writerow([f"2026-12-0{i} 00:00:00", "조회수", "0123456789A", f"영상, {i}", "채널", i * 1000, 21])
+                wr.writerow(["2026-12-04 00:00:00", "키워드", "1234567890B", "테스트", "채널2", "1,235", "10.0"])
+                wr.writerow(["xx", "", "1234567890C", "test", "", "", 0])
+            a, b = d.load(p)
+            self.assertEqual(a, ["0123456789A", "영상, 5", "채널", 5000, 21, "2026-12-05 09:00:00",
+                                 "2026-12-01 09:00:00", 1000, "조회수", None, "", 0, 0, "", ""])
+            self.assertEqual(b[3:5], [1235, 10])
+            self.assertEqual(b[3], b[7])
+            p.write_text("bad", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                d.load(p)
+
+    def test_legacy_duration(self):
+        with tempfile.TemporaryDirectory() as base:
+            path = Path(base) / "legacy.csv"
+            with path.open("w", encoding="utf-8", newline="") as fp:
+                w = csv.writer(fp)
+                w.writerow("timestamp,keyword,video_id,title,channel_title,view_count,duration_sec".split(","))
+                w.writerow(["2026-12-31 16:03:12", "테스트", "0123456789A", "영상", "채널", 99, 60])
+            before = path.read_bytes()
+            rows = d.load(path)
+            self.assertEqual(rows[0][4:7], [0, "2027-01-01 01:03:12", "2027-01-01 01:03:12"])
+            self.assertEqual(d.sample(rows), rows)
+            self.assertEqual(before, path.read_bytes())
+
+    def test_extended_header_mixed_rows(self):
+        with tempfile.TemporaryDirectory() as base:
+            path = Path(base) / "mixed.csv"
+            with path.open("w", encoding="utf-8-sig", newline="") as fp:
+                w = csv.writer(fp)
+                w.writerow(("timestamp,keyword,video_id,title,channel_title,view_count,duration_sec,"
+                            "published_at,subscriber_count,like_count,comment_count,country,channel_id").split(","))
+                w.writerow(["2026-12-21 11:00:00", "테스트", "0123456789A", "최근", "채널", 999, 60,
+                            "2026-12-01T03:11:42Z", "1,000", 126, 19, "KR", "UC123"])
+                w.writerow(["2026-12-09 11:00:00", "테스트", "0123456789A", "과거", "채널", 100, 60])
+                w.writerow(["2026-12-20 11:00:00", "테스트", "0123456789A", "중간", "채널", 555, 60,
+                            "2026-12-01T03:11:42Z", 900, 12, 9, "KR", "UC123"])
+                w.writerow(["2026-12-19 11:00:00", "테스트", "0123456789B", "이전", "채널", 444, 60])
+                w.writerow(["2026-12-18 11:00:00", "테스트", "0123456789C", "이전", "채널", 222, 60] + [""]*6)
+                w.writerow(["2026-12-17T17:00:00+09:00", "테스트", "0123456789D", "이전", "채널", 111, 60,
+                            "2026-12-01T03:11:42Z", "", 0, 0, "", "UC456"])
+            a,b,c,e = d.load(path)
+            self.assertEqual(a[3:], [999, 60, "2026-12-21 20:00:00", "2026-12-09 20:00:00", 100, "테스트",
+                                     1000, "2026-12-01T03:11:42Z", 126, 19, "KR", "UC123"])
+            self.assertEqual([b[4], c[4], e[4]], [0, 0, 60])
+            self.assertIsNone(e[9])
+            self.assertEqual(e[5], "2026-12-17 17:00:00")
+
+    def test_sample(self):
+        ts = "2026-12-21 00:00:00"
+        rows = [[f"{i:011}", rx.pattern.split("|")[0], f"channel {i%5}", i, 30, ts, ts, i, "", None, "", 0, 0, "", ""]
+                for i in range(10) for rx in d.TOPICS]
+        for i,r in enumerate(rows):
+            r[0] = f"{i:011}"
+        preview = d.sample(rows)
+        self.assertLessEqual(len(preview), 24)
+        self.assertEqual(len({r[2] for r in preview[:3]}), 3)
+        self.assertTrue(all(any(rx.search(row[1]) for row in preview) for rx in d.TOPICS))
+        self.assertEqual(d.sample([]), [])
+
+    def test_catalog(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root) / "shorts_history.csv"
+            history = base.parent / "history"
+            history.mkdir()
+            self.assertEqual(d.files_for(str(base)), [base])
+            self.assertEqual(d.load_catalog(base), [])
+            jan = history / "shorts_2027-01.csv"
+            feb = history / "shorts_2027-02.csv"
+            for name in ("shorts_2026-12.csv", "shorts_2027-00.csv", "shorts_2027-13.csv",
+                         "shorts_2027-1.csv", "shorts_2027-12.copy.csv", "other_2027-01.csv"):
+                (history / name).write_text("bad")
+            (history / "shorts_2027-09.csv").mkdir()
+
+            def write(path, stamp, views, extra=()):
+                with path.open("w", encoding="utf-8-sig", newline="") as fp:
+                    writer = csv.writer(fp)
+                    header = "timestamp,keyword,video_id,title,channel_title,view_count,duration_sec".split(",")
+                    writer.writerow(header + (list(d.METADATA) if extra else []))
+                    writer.writerow([stamp, "쇼츠", "0123456789A", "영상", "채널", views, 58, *extra])
+
+            write(feb, "2027-02-01 00:00:00", 750)
+            write(jan, "2027-01-01 00:00:00", 500, ["2026-11-01T00:00:00Z", 88, 17, 2, "KR", "UC123"])
+            write(base, "2026-12-01 00:00:00", 250)
+            self.assertEqual(d.files_for(base), [base, jan, feb])
+            self.assertEqual(d.load(base)[0][3], 250)
+            row, = d.load_catalog(base)
+            self.assertEqual(row[3:8], [750, 58, "2027-02-01 09:00:00", "2026-12-01 09:00:00", 250])
+            self.assertEqual(row[9:], [88, "2026-11-01T00:00:00Z", 17, 2, "KR", "UC123"])
+            write(feb, "2027-02-11 01:00:00", 1000, ["2026-11-01T00:00:00Z", 92, 38, 4, "KR", "UC123"])
+            row, = d.load_catalog(base)
+            self.assertEqual(row[3:8], [1000, 58, "2027-02-11 10:00:00", "2026-12-01 09:00:00", 250])
+            self.assertEqual(row[9:], [92, "2026-11-01T00:00:00Z", 38, 4, "KR", "UC123"])
+
+    def test_preview_mixed_formats(self):
+        latest = "2027-01-05 00:00:00"
+        first = "2027-01-03 00:00:00"
+        def row(i, length, channel, views, subs):
+            return [f"{i:011}", "영상", channel, views, length, latest, first, 100, "", subs, "", 0, 0, "", ""]
+        shorts = [row(1, 21, "대형", 99_999_999, 100_001), row(2, 32, "비공개", 999_999, None),
+                  row(3, 45, "가", 1001, 100_000), row(4, 180, "가", 501, 100_000),
+                  row(5, 22, "나", 401, 7000), row(6, 45, "다", 301, 80_000)]
+        longs = [row(i, 181, f"롱폼 {i%3}", i*1000, None) for i in range(7, 12)]
+        preview = d.sample(shorts + longs)
+        self.assertEqual([r[2] for r in preview[:3]], ["가", "나", "다"])
+        self.assertEqual(sum(r[4] > 180 for r in preview), 3)
+        self.assertTrue(all(r[4] > 180 for r in preview[-3:]))
+        self.assertEqual(len({r[2] for r in preview[-3:]}), 3)
+        self.assertLessEqual(len(preview), 24)
+        self.assertEqual(len(d.sample(longs)), 3)
+        self.assertEqual(d.sample(longs[:1]), longs[:1])
+
+    @patch("shortdata._fetch")
+    def test_mock_search(self, fetch):
+        ids = ["abcdefg0123", "hijklmn4567", "opqrstu8910", "99998765432"]
+        videos = [{"id": v, "snippet": {"channelId": "1" if i else "2", "title": "먹방",
+                  "channelTitle": "연예인", "publishedAt": "2026-12-15T01:23:45Z"},
+                  "statistics": {"viewCount": "100", "commentCount": "3"},
+                  "contentDetails": {"duration": duration}} for i,(v,duration) in
+                  enumerate(zip(ids, ["PT30S", "PT3M", "PT3M1S"]))]
+        channels = [{"id": "1", "snippet": {"country": "KR"}, "statistics": {"subscriberCount": "123"}},
+                    {"id": "2", "statistics": {"subscriberCount": "100", "hiddenSubscriberCount": True}}]
+        fetch.side_effect = [[{"id": {"videoId": v}} for v in ids], videos[::-1], channels] * 2
+        a, b = d.youtube("mock", "검색")
+        self.assertEqual(a[0], ids[0])
+        self.assertIsNone(a[9])
+        self.assertEqual(b[9:], [123, "2026-12-15T01:23:45Z", 0, 3, "KR", "1"])
+        self.assertEqual(b[4], 180)
+        self.assertEqual(a[5], a[6])
+        self.assertEqual(a[7], 100)
+        self.assertIn("publishedAfter", fetch.call_args_list[0].kwargs)
+        c, = d.youtube("mock", "검색", days=0, longform=True)
+        self.assertEqual(c[4], 181)
+        self.assertNotIn("publishedAfter", fetch.call_args_list[3].kwargs)
+        self.assertEqual(d._seconds("P1DT1H30M22S"), 91822)
+        self.assertEqual(d._seconds("P2D"), 172800)
+
+    @patch("shortdata.http.client.HTTPSConnection")
+    def test_safe_error(self, connection):
+        conn = connection.return_value
+        conn.getresponse.return_value.status = 403
+        conn.getresponse.return_value.read.return_value = b"mockSecret"
+        with self.assertRaises(ValueError) as err:
+            d.youtube("mockSecret", "감자 & 사과")
+        self.assertNotIn("mockSecret", str(err.exception))
+        path = conn.request.call_args.args[1]
+        self.assertNotIn("mockSecret", path)
+        self.assertEqual(parse_qs(urlparse(path).query)["q"], ["감자 & 사과"])
+        self.assertEqual(conn.request.call_args.kwargs["headers"]["X-Goog-Api-Key"], "mockSecret")
+        self.assertEqual(connection.call_args.args[0], "www.googleapis.com")
+        conn.close.assert_called_once()
+
+    @patch("shortdata.http.client.HTTPSConnection")
+    def test_invalid(self, conn):
+        for args in [("", "foo"), ("test", ""), ("test", "a", "x"), ("test", "b", "date", -1)]:
+            with self.assertRaises(ValueError):
+                d.youtube(*args)
+        conn.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

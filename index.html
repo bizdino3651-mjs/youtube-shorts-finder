@@ -7,7 +7,7 @@ main{margin-left:var(--side);padding:108px 36px 60px}.home{max-width:1008px}h1,h
 @media(max-width:900px){aside{transform:translateX(-101%)}body.open aside{transform:none;box-shadow:0 0 0 100vw #0004}header{left:0;padding:0 14px;gap:9px}main{margin:0;padding:91px 15px}#burger{display:block;font-size:22px}}
 @media(max-width:620px){.card{display:grid;grid-template-columns:92px 1fr;gap:14px;padding:15px;border-radius:19px}.info{display:contents}.thumb{width:92px;grid-row:1/3;border-radius:12px}.info>:not(.row,.meta){grid-column:1/-1}.row{gap:5px}.meta{font-size:13px;margin:0}.star{width:28px;height:28px}.tips,.info p{margin:0}.tips p{margin-top:6px}h2{font-size:16px}h1{font-size:23px}.chip{font-size:13px;padding:7px 11px}.panel{padding:16px}.grid{gap:9px}.rank{grid-template-columns:25px 1fr auto;font-size:13px}.rank span{grid-column:2}.rank .mini{grid-column:3;grid-row:1/3}.flex{gap:6px}.play{width:35px;height:35px;font-size:15px}body{font-size:14px}header small{font-size:11px}}
 body{word-break:keep-all;overflow-wrap:anywhere}button{transition:filter .18s,background .18s}
-nav button{min-height:45px}nav .on{box-shadow:0 5px 18px color-mix(in srgb,var(--a) 33%,transparent)}
+nav{scrollbar-width:none;padding-bottom:6px}nav::-webkit-scrollbar{display:none}nav button{min-height:45px}nav button:last-child{margin-bottom:0}.datebar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.sync{display:inline-flex;align-items:center;gap:7px;color:#64748b;font-size:13px;font-weight:600;padding:0}.sync:before{content:"";width:7px;height:7px;border-radius:50%;background:#10b981}.sync.late:before{background:#f59e0b}@media(max-width:650px){.datebar{gap:3px}.sync{font-size:11px}.date{font-size:13px}}nav .on{box-shadow:0 5px 18px color-mix(in srgb,var(--a) 33%,transparent)}
 main{min-height:100vh;padding-bottom:38px}header small{margin-top:3px}.logo{width:100%}
 h1{line-height:1.45}h2{font-weight:850}.card h2{font-size:21px}
 .pill{font-size:13px;color:#475569;font-weight:650;padding:7px 14px;border-radius:10px;background:#f1f5f9;white-space:nowrap}
@@ -103,11 +103,11 @@ function save(i,type){
 function saveKeyword(s){if(requireMember())send('mark',{kind:'k',val:s})}
 function chan(i){if(requireMember())openChannel(all[i].c)}
 function set(key,v){if(key==='cat')cat=v;if(key==='mode')mode=v;limit=12;render()}
-function link(a){return 'https://www.youtube.com/'+(a.d<=180?'shorts/':'watch?v=')+a.id}
+function link(a){return 'https://www.youtube.com/watch?v='+a.id}
 function tabs(list,key,value,style='flex'){return `<div class="${style}">${list.map((s,i)=>`<button class="${style==='seg'?'':'chip'} ${i===value?'on':''}" style="${theme((i+4)%10)}" onclick="set('${key}',${i})">${s}</button>`).join('')}</div>`}
-function why(a){return (a.speed!==null?`첫 수집 이후 조회수가 ${num(a.v-a.old)}회 ${a.v>=a.old?'늘었어요':'변동했어요'}. 하루 평균 ${num(a.speed)}회 변화했어요.`:`${a.d?a.d+'초 ':''}영상이 조회수 ${num(a.v)}회를 기록했어요. 수집 기록이 1회라 증가 속도는 아직 알 수 없어요.`)}
+function why(a){return (a.speed!==null?`첫 수집 이후 조회수가 ${num(Math.abs(a.v-a.old))}회 ${a.v>=a.old?'늘었어요':'줄었어요'}. 일평균 변화는 ${num(a.speed)}회예요.`:`${a.d?a.d+'초 ':''}영상이 조회수 ${num(a.v)}회를 기록했어요. 수집 기록이 1회라 증가 속도는 아직 알 수 없어요.`)}
 function compare(a){return auth&&a.n>=3&&a.med?`이 채널에서 수집한 영상 ${a.n}개의 조회수 중앙값(${num(a.med)}회) 대비 ${(a.v/a.med).toFixed(1)}배예요.`:`검색 키워드 · ${esc(a.k.split('|').slice(0,3).join(' · '))}`}
-function analyze(i){let a=all[i];if(!a)return;box.innerHTML=`<div class="row"><h2>영상 분석</h2><button onclick="box.close()">✕</button></div><p>${esc(a.t)}</p><div class="tips">${esc(a.c)} · ${a.d?a.d+'초':''}<p>첫 수집　${a.first} · ${num(a.old)}회</p><p>최근 수집　${a.last} · ${num(a.v)}회</p>${a.pub?'게시일　'+esc(a.pub):''}</div><p>${why(a)}</p><p>${compare(a)}</p><button class="mini" onclick="box.close();chan(${i})">이 채널 모아보기</button> <a class="mini mint" target="_blank" rel="noopener" href="${link(a)}">YouTube 열기 ↗</a>`;if(!box.open)box.showModal()}
+function analyze(i){let a=all[i];if(!a)return;box.innerHTML=`<div class="row"><h2>영상 분석</h2><button onclick="box.close()">✕</button></div><p>${esc(a.t)}</p><div class="tips">${esc(a.c)} · ${a.d?a.d+'초':''}<p>첫 수집　${a.first} · ${num(a.old)}회</p><p>최근 수집　${a.last} · ${num(a.v)}회</p>${a.pub?'게시일　'+esc(a.pub):''}</div>${a.pub?`<p>좋아요 ${num(a.likes)}개 · 댓글 ${num(a.comments)}개</p>`:''}<p>${why(a)}</p><p>${compare(a)}</p><button class="mini" onclick="box.close();chan(${i})">이 채널 모아보기</button> <a class="mini mint" target="_blank" rel="noopener" href="${link(a)}">YouTube 열기 ↗</a>`;if(!box.open)box.showModal()}
 function saver(a){return `<button class="mini ${mem.c.includes(a.c)?'saved':''}" onclick="save(${a.i},'c')">${icon(5)} 채널 ${mem.c.includes(a.c)?'저장됨':'저장'}</button>`}
 function card(a){let yes=mem.v.includes(a.id),name=esc(a.t.split('#')[0].trim()||a.t),shop=rx[15].test(a.text)||rx[16].test(a.text)
 return `<article class="card"><a class="thumb" target="_blank" rel="noopener" href="${link(a)}" aria-label="유튜브에서 재생"><b>${esc(a.c)}</b><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${a.id}/hqdefault.jpg" onerror="this.remove()"><span class="play">▶</span></a>
@@ -121,11 +121,11 @@ function home(){
   const day=new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Seoul'})
   const seen=new Set()
   const rows=(mode?[...new Map([...data,...liveRows].filter(a=>a.d>180).map(a=>[a.id,a])).values()]:data.filter(a=>a.d<=180))
-    .filter(a=>rx[cat].test(a.text)).sort((a,b)=>(b.rank||b.v)-(a.rank||a.v))
+    .filter(a=>rx[cat].test(a.text)).sort((a,b)=>mode?b.v-a.v:auth?b.rank-a.rank:a.i-b.i)
     .filter(a=>!seen.has(a.c)&&seen.add(a.c)).slice(0,3)
   let caption=mode?'수집 자료와 실시간 검색 결과 중 3분이 넘는 영상을 골랐습니다.':
     '조회수와 일평균 증가량을 기준으로 서로 다른 채널의 영상을 골랐습니다.'
-  return `<div class="date">${day}</div><h1>오늘 만들 영상${rows.length?' '+rows.length+'개':''}</h1>
+  return `<div class="datebar"><div class="date">${day}</div><button aria-label="자동 수집 현황" class="sync ${Date.now()-recent>14400000?'late':''}" onclick="go(7)">${model.count.toLocaleString()}개 · ${esc(latest.slice(5,16))} 수집</button></div><h1>오늘 만들 영상${rows.length?' '+rows.length+'개':''}</h1>
     <p>${caption}</p>${tabs(['쇼츠','롱폼'],'mode',mode,'seg')}${tabs(topics.slice(0,15),'cat',cat)}
     ${rows.length?rows.map(card).join(''):`<div class="panel empty" style="margin-top:22px">${mode?'롱폼을 보려면 YouTube 검색에서 롱폼을 선택해 주세요.':auth?'해당 분야에 수집된 영상이 없습니다.':'이 분야의 미리보기 영상이 없습니다.'}<br><br><button class="act" onclick="go(2)">영상 찾기</button></div>`}
     <div class="stats">최근 수집 ${esc(latest||'기록 없음')} · 총 ${model.count.toLocaleString()}개 ${!auth?' · 미리보기':''}</div>`
@@ -205,7 +205,7 @@ function pricing(){
 function settings(){
   let lag=latest?(Date.now()-date(latest))/3600000:Infinity
   return `<div class="panel"><div class="row"><h2>숏파 자동 수집</h2><button class="pill" onclick="send('refresh')">↻ 새로고침</button></div>
-  <p>숏파가 YouTube에서 직접 영상을 찾아 조회수와 채널 정보를 갱신합니다.</p>
+  <p>숏파가 YouTube에서 직접 영상을 찾아 조회수와 채널 정보를 갱신합니다. 28개 검색어 중 매시간 2개를 번갈아 검색합니다.</p>
   <div class="hint">최근 수집　<b>${esc(latest||'기록 없음')} KST</b>　·　영상 ${model.count.toLocaleString()}개<br>실행 예약　매시간　·　자료 출처　YouTube Data API
   ${lag>4?'<p class="warn">최근 4시간 동안 새 자료가 들어오지 않았습니다. 자동 수집 실행 기록을 확인해 주세요.</p>':''}</div>
   <p class="desc">수집 시각은 예약 실행 지연이나 할당량에 따라 달라질 수 있습니다.</p></div>
@@ -239,6 +239,7 @@ window.addEventListener('message',e=>{
   const m=e.data.args?.model
   if(!m||m.nonce===model.nonce)return
   const prev=model.user?.name||model.admin
+  const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.active===m.active&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
   ingest(m)
   const f=m.feedback
   if(pending&&pending!==m.nonce){pending='';clearTimeout(refreshTimer)}
@@ -252,9 +253,10 @@ window.addEventListener('message',e=>{
     else if(f.op!=='refresh'||!f.ok)toast(f.message)
   }
   if(prev&&!m.user&&!m.admin && box.open)box.close()
+  if(sameView)return
   render()
 })
-setInterval(()=>{if(!document.hidden&&!pending&&!box.open&&(model.user||model.admin||page===7))send('refresh')},120000)
+setInterval(()=>{if(!document.hidden&&!pending&&!box.open&&(model.user||model.admin||page===7||page===0))send('refresh')},120000)
 post('componentReady',{apiVersion:1})
 post('setFrameHeight',{height:790})
 </script></html>
