@@ -579,6 +579,8 @@ body.visitor main{margin:0;padding:0 5.5vw}
 .introPitch p b{color:#202140;font-weight:800;font-variant-numeric:tabular-nums}
 .signinArea{grid-area:1/2/3/3;position:sticky;top:28px;min-width:0;align-self:start}
 .signinPanel{background:white;border:1px solid #e7e6f4;padding:34px clamp(26px,2.9vw,40px) 27px;border-radius:25px;box-shadow:0 18px 52px -11px #46378e20,0 2px 5px #38306a05}
+.signTitle{position:relative}
+.signTitle .reels{position:absolute;right:-14px;top:-22px;width:117px;height:60px;stroke:none;pointer-events:none;filter:drop-shadow(0 5px 5px #5a37af16)}
 .signTitle h2{font-weight:850;font-size:26px;letter-spacing:-1.1px}
 .signTitle p{font-size:14px;color:var(--sub);margin:6px 0 24px}
 #guestLogin label{display:block;font-size:14px;font-weight:700;color:#383b54;margin:16px 0 7px}
@@ -651,7 +653,8 @@ body.visitor main{margin:0;padding:0 5.5vw}
  body.visitor main{padding-inline:5vw}.welcomePage{max-width:640px}.publicBrand{padding-top:22px}
  .introGrid{display:flex;flex-direction:column;align-items:stretch;margin-top:36px;gap:0}
  .introPitch h1{font-size:clamp(30px,7.2vw,43px)}.introPitch p{margin:14px 0 0}
- .signinArea{position:static;margin-top:26px}.signTitle h2{font-size:22px}
+ .signinArea{position:static;margin-top:26px;align-self:stretch;width:100%}.signTitle h2{font-size:22px}
+ .signTitle .reels{width:108px;height:49px;right:-12px;top:-10px}
  .signinPanel{padding:23px 25px;border-radius:20px}.signTitle p{display:none}
  .signSplit{margin:17px 0 13px}.previewLock{margin-top:15px}
  #guestLogin label{margin:13px 0 6px;font-size:13px}
@@ -678,6 +681,7 @@ body.visitor main{margin:0;padding:0 5.5vw}
 }
 @media(max-width:375px){
  .introPitch h1{font-size:27px}.publicBrand small{display:none}.introGrid{margin-top:25px}
+ .signTitle .reels{width:86px;right:-10px}
  .signinPanel{padding:18px}.publicEnd{flex-wrap:wrap;gap:12px}.readHead{flex-wrap:wrap}
  .signinArea{margin-top:18px}.previewLock{font-size:11.5px}.publicEnd span{font-size:10px}
 }
@@ -1511,7 +1515,7 @@ function guestPage(){
       </section>
       <div class="signinArea">
         <section class="signinPanel">
-          <div class="signTitle"><h2>${model.open_account?'내 이용 기간 확인':'숏파 로그인'}</h2><p>로그인하고 오늘의 추천 6편을 확인하세요.</p></div>
+          <div class="signTitle">${model.open_account?'':reelsArt}<h2>${model.open_account?'내 이용 기간 확인':'숏파 로그인'}</h2><p>로그인하고 오늘의 추천 6편을 확인하세요.</p></div>
           <form id="guestLogin" onsubmit="event.preventDefault();enterShortpa()">
             <label for="visitorId">아이디</label><input id="visitorId" type="text" name="username" autocomplete="username" placeholder="아이디를 입력하세요" minlength="3" maxlength="24" value="${failed?esc($('visitorId')?.value||''):''}" required>
             <label for="visitorPw">비밀번호</label><input id="visitorPw" type="password" name="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" maxlength="128" required>
