@@ -524,6 +524,38 @@ main:has(.spotlight){padding-top:calc(var(--bar) + 18px)}
  .welcome{font-size:10.5px}.spotlight .reels{width:42%;right:-3%}
 }
 
+.spotsearch input{background:transparent;border:0;border-radius:0;color:var(--text);box-shadow:none}
+.genreFlag{position:absolute;top:18px;left:57px;color:#bcfff0;background:#11112fc9;padding:3px 9px;font-size:11px;line-height:1.45;font-weight:750;border:1px solid #b1fcec63;border-radius:20px;pointer-events:none}
+.trio.six{row-gap:17px}
+.featured:has(.six) .pulse{max-height:100%}
+.featured:has(.six) .pulseRow{max-height:100px}
+.pulseRow strong{font-variant-numeric:tabular-nums}
+@media(min-width:1160px){
+ .featured:has(.six) .pulseRow{grid-template-columns:18px 47px minmax(0,1fr)}
+ .featured:has(.six) .sidepic{width:47px;height:51px}
+}
+@media(max-width:760px){
+ .trio.six{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 10px;margin:0;padding:0;overflow:visible}
+ .trio.six .pick{border-radius:14px;width:100%;margin:0}
+ .trio.six .cover{aspect-ratio:.78;width:100%}
+ .six .coverLink{padding:10px}.six .coverText{font-size:14px;line-height:1.4}
+ .six .coverBy{font-size:11px;gap:4px}
+ .six .cover .place{font-size:23px;left:9px;top:10px}
+ .six .cover .star{width:29px;height:29px;top:7px;right:7px}
+ .six .genreFlag{top:12px;left:41px;padding:2px 6px;font-size:10px}
+ .six .pickMeasures{padding:9px 8px;gap:4px}
+ .six .audience{font-size:12px;gap:2px}.six .audience svg{width:13px}
+ .six .daily{font-size:10.5px;padding:3px 4px;gap:2px}.six .daily svg{display:none}.six .daily small{font-size:10px}
+ .six .pickFoot{gap:5px;padding:0 7px 8px}
+ .six .pickFoot .mini{font-size:11.5px;padding:9px 2px;gap:3px}
+ .six .pickFoot svg{height:13px;width:13px}
+}
+@media(max-width:380px){
+ .six .pickFoot svg,.six .audience svg{display:none}
+ .six .pickMeasures{padding-inline:6px}
+ .six .coverText{font-size:13px}.six .coverBy svg{display:none}
+ .six .genreFlag{padding-inline:5px}
+}
 </style>
 <aside><button class="logo" id="wordmark" aria-label="숏파 홈" onclick="go(0)"></button>
 <button class="iconBtn closeRail" aria-label="메뉴 닫기" onclick="document.body.classList.remove('open')">✕</button><nav id="nav" aria-label="숏파 메뉴"></nav><footer id="foot"></footer></aside>
@@ -959,18 +991,18 @@ function card(a){
     <div class="flex actions">${markVideo(a)}${toolsFor(a)}</div>
   </article>`
 }
-function poster(a,i){
+function poster(a,i,drama=false){
   return `<article class="pick"><div class="cover ${a.d>180?'long':''}">${imageTag(a,true)}
     <a class="coverLink" href="${esc(link(a))}" target="_blank" rel="noopener" aria-label="${esc(a.t)} 유튜브에서 재생">
       <span class="playBtn">${icon(21)}</span><h2 class="coverText">${titleFor(a)}</h2>
       <div class="coverBy">${icon(21)}<span>${esc(a.c)}</span>${lengthFor(a)}</div>
-    </a><span class="place">${String(i+1).padStart(2,'0')}</span>${markVideo(a)}</div>
+    </a><span class="place">${String(i+1).padStart(2,'0')}</span>${drama?'<span class="genreFlag">드라마</span>':''}${markVideo(a)}</div>
     ${measures(a)}<div class="pickFoot">${toolsFor(a)}</div></article>`
 }
-function pulseBoard(pool){
+function pulseBoard(pool,count=5){
   const scored=pool.filter(a=>a.speed>0).sort((a,b)=>b.speed-a.speed||b.v-a.v)
   const rated=!!scored.length
-  const rows=(rated?scored:[...pool].sort((a,b)=>b.v-a.v)).slice(0,5)
+  const rows=(rated?scored:[...pool].sort((a,b)=>b.v-a.v)).slice(0,count)
   return `<section class="pulse">
     <div class="pulseTitle"><h2>${icon(3)}${rated?'급상승':'조회수 상위'} ${mode?'롱폼':'쇼츠'}</h2>
     <button class="subtle" onclick="moreTrends(${+!rated})">전체 보기${icon(12)}</button></div>
@@ -996,7 +1028,7 @@ function pickBar(count){
       <div class="topicRow">${buttons.slice(0,8).join('')}</div>
       <div class="topicRow">${buttons.slice(8).join('')}</div>
     </div>
-    <div class="types">${count>3?`<button class="subtle rotate" aria-label="다른 추천 보기" onclick="pickOffset=(pickOffset+3)%${count};render()">${icon(19)}<span class="rotateLabel">다른 추천</span></button>`:''}
+    <div class="types">${count>1?`<button class="subtle rotate" aria-label="다른 추천 보기" onclick="pickOffset=(pickOffset+1)%${count};render()">${icon(19)}<span class="rotateLabel">다른 추천</span></button>`:''}
       <div class="seg" role="group" aria-label="영상 형식">${['쇼츠','롱폼'].map((s,i)=>`<button id="pick-mode-${i}" class="${mode===i?'on':''}" aria-pressed="${mode===i}" onclick="pickTopic('mode',${i})">${s}</button>`).join('')}</div>
     </div></div>`
 }
@@ -1071,21 +1103,39 @@ function spotlight(query){
   </section>`
 }
 
+function pickSix(filtered){
+  const byId=new Map(filtered.map(a=>[a.id,a]))
+  const dramas=cat===0&&!mode?(model.drama_ids||[]).map(id=>byId.get(id)).filter(Boolean):[]
+  const ordered=[...filtered].sort((a,b)=>mode?b.v-a.v:auth?b.rank-a.rank:a.i-b.i)
+  const unique=new Map()
+  for(const a of ordered)if(!unique.has(a.c))unique.set(a.c,a)
+  const width=6-Math.min(3,dramas.length)
+  const pages=Math.max(1,Math.ceil((unique.size-dramas.length)/width),Math.ceil(dramas.length/3))
+  if(pickOffset>=pages)pickOffset=0
+  const round=(items,n)=>Array.from({length:Math.min(n,items.length)},(_,j)=>items[(pickOffset*n+j)%items.length])
+  const movies=round(dramas,3)
+  const reserved=new Set(movies.map(a=>a.c)),usedIds=new Set(dramas.map(a=>a.id))
+  const options=new Map()
+  for(const a of ordered)if(!usedIds.has(a.id)&&!reserved.has(a.c)&&!options.has(a.c))options.set(a.c,a)
+  const mainPicks=round([...options.values()],width)
+  const show=[...mainPicks,...movies]
+  const ids=new Set(show.map(a=>a.id))
+  for(const a of [...unique.values(),...ordered]){
+    if(show.length>=6)break
+    if(!ids.has(a.id)){show.push(a);ids.add(a.id)}
+  }
+  return {show,pages,dramaIds:usedIds}
+}
 function home(query=""){
-  const seen=new Set()
   const pool=mode?[...new Map([...liveRows,...data].filter(a=>a.d>180).map(a=>[a.id,a])).values()]:data.filter(a=>a.d<=180)
   const filtered=pool.filter(a=>rx[cat].test(a.text))
-  const matched=[...filtered].sort((a,b)=>mode?b.v-a.v:auth?b.rank-a.rank:a.i-b.i)
-    .filter(a=>!seen.has(a.c)&&seen.add(a.c))
-  if(pickOffset>=matched.length)pickOffset=0
-  const rows=matched.slice(pickOffset,pickOffset+3)
-  if(rows.length<3&&pickOffset)rows.push(...matched.slice(0,3-rows.length))
+  const {show:rows,pages,dramaIds}=pickSix(filtered)
   return `${spotlight(query)}
-    ${pickBar(matched.length)}
-    <section class="featured"><div class="trio">
-    ${rows.length===3?rows.map(poster).join(''):rows.length?`<div class="fewer">${rows.map(card).join('')}</div>`:`<div class="panel empty fewer">${mode?'이 주제의 롱폼이 아직 없어요.':auth?'이 주제에 맞는 영상이 아직 없어요.':'이 주제의 미리보기가 아직 없어요.'}
+    ${pickBar(pages)}
+    <section class="featured"><div class="trio ${rows.length>3?'six':''}">
+    ${rows.length>=3?rows.map((a,i)=>poster(a,i,dramaIds.has(a.id))).join(''):rows.length?`<div class="fewer">${rows.map(card).join('')}</div>`:`<div class="panel empty fewer">${mode?'이 주제의 롱폼이 아직 없어요.':auth?'이 주제에 맞는 영상이 아직 없어요.':'이 주제의 미리보기가 아직 없어요.'}
       <br><br><button class="act" onclick="${cat?"pickTopic('cat',0)":mode?"pickTopic('mode',0)":"go(2)"}">${cat?'전체 주제 보기':mode?'쇼츠 보기':'영상 검색'}</button></div>`}</div>
-      ${pulseBoard(filtered)}</section>
+      ${pulseBoard(filtered,rows.length>3?10:5)}</section>
     ${auth?channelsNow(filtered):`<div class="row previewNote"><b>${model.user?'미리보기 중입니다.':'신규 가입 즉시 7일 무료!'} 회원은 수집 영상 ${model.count.toLocaleString('ko-KR')}개를 검색하고 저장할 수 있어요.</b><button class="mini" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인'}</button></div>`}
     <p class="guideNote">최근 수집 ${esc(latest||'기록 없음')} KST · ${mode?'3분 초과 영상':'3분 이하 또는 길이 미확인 영상'} 기준 · 일평균 변화는 첫 수집과 최근 수집 사이의 조회수 차이로 계산합니다.</p>`
 }
@@ -1265,7 +1315,8 @@ function settings(){
   <section class="panel"><h2>회원 통합 검색</h2><p>실시간 검색용 서버 키　<b>${model.api?'등록됨':'미등록'}</b></p><p>회원이 같은 키워드와 조건으로 검색하면 6시간 동안 결과를 공유합니다. 연결이 끊기거나 한도에 도달하면 기존 결과와 수집 영상을 활용합니다.</p>
   ${auth&&model.search_stats?`<div class="hint">검색으로 저장한 영상 <b>${model.search_stats.videos.toLocaleString('ko-KR')}개</b>　·　인기 검색어 <b>${model.search_stats.popular}개</b>${model.admin&&model.api?`　·　오늘 남은 새 검색 <b>${model.search_stats.remaining}회</b>`:''}</div>`:''}
   <p>최근 7일 동안 회원 3명 이상이 찾은 주제는 인기 검색어로 집계합니다. 검색용 키가 연결되고 서버가 실행 중일 때 30분마다 확인하고, 마지막 검색 요청 후 24시간이 지난 주제부터 갱신합니다.</p>
-  <p class="desc">하루에 새 YouTube 검색은 회원 전체 36회, 인기 주제 갱신은 8회까지입니다. 검색 결과와 영상 정보는 최대 28일간 보관하며 최근 300개를 수집 목록에 합칩니다. 서버 초기화 시 검색 자료가 사라질 수 있습니다.</p>
+  <p>드라마 쇼츠　<b>${model.drama_stamp?'YouTube 검색 완료 · '+kst(model.drama_stamp)+' KST':'수집 영상에서 선별 중'}</b><br>최근 90일의 드라마 명장면을 하루 한 번 검색하고 영상 제목과 채널을 비교해 추천합니다. 후보가 부족하면 기존 수집 영상도 활용합니다.</p>
+  <p class="desc">하루에 새 YouTube 검색은 회원 전체 36회, 드라마와 인기 주제 자동 갱신은 합쳐서 8회까지입니다. 검색 결과와 영상 정보는 최대 28일간 보관하며 최근 300개를 수집 목록에 합칩니다. 서버 초기화 시 검색 자료가 사라질 수 있습니다.</p>
   ${model.admin?'<div class="hint">검색용 키는 Streamlit Secrets의 [youtube] api_key에, 수집용 키는 GitHub Actions의 YOUTUBE_API_KEY에 등록하세요. 코드와 댓글에 키를 남기지 마세요.</div>':''}
   <button class="act" onclick="go(2)">영상 검색</button></section>`
 }
@@ -1321,6 +1372,7 @@ window.addEventListener('message',e=>{
   const firstRender=!model.nonce
   const prev=model.user?.name||model.admin
   const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.count===m.count&&model.api===m.api
+    && model.drama_stamp===m.drama_stamp&&JSON.stringify(model.drama_ids)===JSON.stringify(m.drama_ids)
     && JSON.stringify(model.rows?.slice(-300))===JSON.stringify(m.rows?.slice(-300))
     && JSON.stringify(model.live)===JSON.stringify(m.live)&&model.active===m.active&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
   ingest(m)

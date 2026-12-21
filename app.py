@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import sqlite3
 import tempfile
 import threading
 import weakref
@@ -11,6 +12,7 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
+import drama
 import shortdata
 from membership import Store
 from search_store import SearchStore, refresh_popular
@@ -49,6 +51,11 @@ def catalog(revision):
     timeline = {}
     items = shortdata.load_catalog(CSV, timeline=timeline)
     return items, shortdata.sample(items), items[0][5] if items else "", timeline
+
+
+@st.cache_resource(max_entries=3)
+def drama_picks(revision, drama_stamp, _featured, _rows):
+    return drama.pick(_featured, _rows)
 
 
 @st.cache_resource(max_entries=2)
@@ -99,15 +106,29 @@ view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
-searches = shared_search(4, api_key)
+searches = shared_search(5, api_key)
 service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches)
-rows, preview, latest, timeline = catalog(tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
-                                     for p in shortdata.files_for(CSV) if p.exists()))
+revision = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
+                 for p in shortdata.files_for(CSV) if p.exists())
+rows, preview, latest, timeline = catalog(revision)
 try:
     model = service.model(rows, preview, latest)
 except ValueError:
     service.reset()
     model = service.model(rows, preview, latest)
+try:
+    featured = searches.drama_results()
+except (sqlite3.Error, ValueError, OSError):
+    featured = {"rows": [], "stamp": 0}
+model["drama_stamp"] = featured["stamp"]
+dramas = drama_picks(revision, featured["stamp"], featured["rows"], rows)
+model["drama_ids"] = [row[0] for row in dramas]
+present = {row[0] for row in model["rows"]}
+additional = [row for row in dramas if row[0] not in present]
+if additional:
+    model["rows"] = model["rows"] + additional
+    if model["active"]:
+        model["count"] = len(model["rows"])
 channels, vid_channels = profiles(PROFILES.stat().st_mtime_ns if PROFILES.exists() else None)
 # Restrict preview charts to the same video and channel IDs as the preview.
 shown = model["rows"] + model.get("live", [])
@@ -121,5 +142,5 @@ model["open_register"] = st.query_params.get("join") == "1"
 model["open_account"] = st.query_params.get("account") == "1"
 model["open_analysis"] = st.query_params.get("analysis") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
-if service.handle(event, rows):
+if service.handle(event, rows + dramas if event and isinstance(event, dict) and event.get("op") == "favorite" else rows):
     st.rerun()

@@ -36,6 +36,25 @@ class SearchStoreTests(unittest.TestCase):
         opts.update(kw)
         return self.search.request(user, query, fetch=fetch, **opts)
 
+    def test_drama_public_query_is_separate_from_member_data(self):
+        fetch = Mock(side_effect=video)
+        self.request("내 검색어")
+        self.assertFalse(self.search.drama_results()["rows"])
+        self.search.refresh_drama(fetch)
+        public = self.search.drama_results()
+        self.assertEqual(public["rows"], video(""))
+        self.assertEqual(public["stamp"], self.start)
+        self.assertEqual(self.search.stats()["popular"], 0)
+        self.assertEqual(self.search.stats()["remaining"], 35)
+        self.clock.return_value = self.start + 86399
+        self.search.refresh_drama(fetch)
+        self.assertEqual(fetch.call_count, 1)
+        self.clock.return_value = self.start + 86400
+        self.search.refresh_drama(fetch)
+        self.assertEqual(fetch.call_count, 2)
+        self.clock.return_value += 28 * 86400
+        self.assertFalse(self.search.drama_results()["rows"])
+
     def test_cache_is_shared_but_keywords_are_private(self):
         original = "  CaFe\u0301  \t 고양이 "
         query = "café 고양이"

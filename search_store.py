@@ -17,6 +17,7 @@ except ZoneInfoNotFoundError:
 
 _DAY = 86400
 _BUDGET = (36, 8)  # member search, scheduled refresh
+_DRAMA = ("드라마 명장면 #shorts", "relevance", 90, False, "KR")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS search_secret (id INTEGER PRIMARY KEY, salt BLOB NOT NULL);
 INSERT OR IGNORE INTO search_secret VALUES(1,randomblob(32));
@@ -111,6 +112,10 @@ def refresh_popular(reference):
         if engine is None:
             return
         try:
+            engine.refresh_drama(engine.fetch)
+        except Exception:
+            print("드라마 검색을 다음 주기에 다시 시도합니다.")
+        try:
             engine.refresh_one(engine.fetch)
         except Exception:
             # Do not expose private queries, credentials or network errors in logs.
@@ -145,6 +150,21 @@ class SearchStore:
     def _token(self, text):
         return hmac.digest(self._salt, text.encode("utf-8"), "sha256")
 
+    def _key(self, term, filters):
+        return self._token("query:" + json.dumps([term, filters]))
+
+    def refresh_drama(self, fetch):
+        # Use the shared scheduled budget and 24h cooldown, never a member vote.
+        return self.request(None, *_DRAMA, fetch, background=True)
+
+    def drama_results(self):
+        # Read only the curated public query. Never run a search on a page view.
+        now = int(time.time())
+        key = self._key(_DRAMA[0].casefold(), json.dumps(_DRAMA[1:]))
+        with self.store._db() as db:
+            cache = db.execute("SELECT * FROM search_cache WHERE key=?", (key,)).fetchone()
+        return _reply(cache, "", now)
+
     def _vote(self, db, user, topic, filters, now):
         member = self._token("member:" + unicodedata.normalize("NFC", user.strip().casefold()))
         day = (now + 9 * 3600) // _DAY
@@ -167,7 +187,7 @@ class SearchStore:
         term = unicodedata.normalize("NFC", " ".join(query.split()).casefold())
         topic = _topic(term)
         filters = json.dumps([order, days, longform, region])
-        key = self._token("query:" + json.dumps([term, filters]))
+        key = self._key(term, filters)
         background = bool(background)
         own_query = "" if background else query
         self._cleanup(int(time.time()))
