@@ -1,83 +1,159 @@
-import os
+"""Hourly YouTube discovery and statistics refresh for 숏파. Timestamps are UTC."""
 import csv
-from datetime import datetime
-from googleapiclient.discovery import build
+import os
+import random
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-API_KEY = os.environ.get("YOUTUBE_API_KEY")
-youtube = build("youtube", "v3", developerKey=API_KEY)
+from shortdata import METADATA, VIDEO_ID, _fetch, _seconds
 
-# 수집 기준 메인 키워드 목록
-BASE_KEYWORDS = ["장원영 추천템", "안유진 추천템", "카리나 추천템", "다이소 꿀템", "올리브영 추천"]
+BASE = ("timestamp", "keyword", "video_id", "title", "channel_title", "view_count", "duration_sec")
+HEADER = BASE + METADATA
+SHOPPING = ("장원영 추천템", "안유진 추천템", "카리나 추천템", "다이소 꿀템", "올리브영 추천")
+TOPICS = (
+    "반려동물 강아지 고양이", "쇼핑 추천템", "뷰티 메이크업", "연예인 예능", "영화 드라마 리뷰",
+    "음악 댄스", "스포츠 하이라이트", "게임", "생활 꿀팁 노하우", "일상 브이로그", "코미디 밈",
+    "뉴스 이슈", "교육 영어", "여행 맛집", "자동차 신차", "과학 기술", "요리 레시피",
+    "재테크 부동산", "동기부여 명언", "건강 운동", "AI 디지털", "공항 패션", "아이돌 엔터테인먼트",
+)
+LIMIT = 80
 
-def get_expanded_keywords(base_keywords):
-    """메인 키워드를 바탕으로 연관 쇼츠 검색어 확장"""
-    expanded = set(base_keywords)
-    for kw in base_keywords:
+
+def history(path):
+    latest = {}
+    if not path.exists():
+        return latest
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        reader = csv.reader(f, strict=True)
+        if tuple(next(reader, ())) not in (BASE, HEADER):
+            raise ValueError("기존 CSV 형식이 다릅니다. 원본을 유지합니다.")
+        for row in reader:
+            if not row:
+                continue
+            if len(row) not in (len(BASE), len(HEADER)):
+                raise ValueError(f"CSV {reader.line_num}행 형식이 다릅니다. 원본을 유지합니다.")
+            stamp, word, vid, _, _, views, _ = row[:7]
+            if VIDEO_ID.fullmatch(vid) and (vid not in latest or stamp > latest[vid][0]):
+                latest[vid] = (stamp, word, int(views) if views.isdecimal() else 0)
+    return latest
+
+
+def extend(path, new_rows):
+    # Only replace the original after the entire new CSV has been written successfully.
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="",
+                                         dir=path.parent, delete=False) as target:
+            tmp = Path(target.name)
+            writer = csv.writer(target)
+            writer.writerow(HEADER)
+            if path.exists():
+                with path.open(encoding="utf-8-sig", newline="") as original:
+                    reader = csv.reader(original, strict=True)
+                    next(reader)
+                    for row in reader:
+                        writer.writerow(row + [""] * len(METADATA) if len(row) == len(BASE) else row)
+            writer.writerows(new_rows)
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp:
+            tmp.unlink(missing_ok=True)
+
+
+def tracked(latest, now):
+    """Rotate through popular, newly observed, and older videos for repeat measurements."""
+    rng = random.Random(now.strftime("%Y%m%d%H"))
+    week = (now - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+    recent = [v for v in latest if latest[v][0] >= week]
+    popular = sorted(recent, key=lambda v: latest[v][2], reverse=True)[:120]
+    ids = rng.sample(popular, min(15, len(popular)))
+    fresh = sorted(recent, key=lambda v: latest[v][0], reverse=True)[:150]
+    ids.extend(rng.sample(fresh, min(20, len(fresh))))
+    others = list(latest)
+    rng.shuffle(others)
+    return list(dict.fromkeys(ids + others))[:100]
+
+
+def collect_shorts(path="shorts_history.csv", now=None, key=None):
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    stamp = now.strftime("%Y-%m-%d %H:%M:%S")
+    key = (key or os.getenv("YOUTUBE_API_KEY", "")).strip()
+    if not key:
+        raise ValueError("GitHub Actions의 YOUTUBE_API_KEY를 확인해 주세요.")
+    path = Path(path)
+    latest = history(path)
+    if any(row[0][:13] == stamp[:13] for row in latest.values()):
+        print("이번 UTC 시간대 수집이 이미 완료됐습니다.")
+        return 0
+    hour = int(now.timestamp()) // 3600
+    # Two search requests per scheduled run. Quota is shared with manual searches.
+    searches = (
+        (SHOPPING[hour % len(SHOPPING)], "relevance", False),
+        (TOPICS[hour % len(TOPICS)], "date", hour % 5 == 0),
+    )
+    targets = {}
+    for word, order, longform in searches:
         try:
-            # YouTube Search API로 연관 쇼츠 검색어 수집
-            request = youtube.search().list(
-                q=kw,
-                part="snippet",
-                type="video",
-                videoDuration="short",
-                maxResults=3
-            )
-            response = request.execute()
-            for item in response.get("items", []):
-                title = item["snippet"]["title"]
-                # 제목에서 핵심 단어를 추출하여 연관 키워드로 간이 지정
-                words = [w for w in title.split() if len(w) > 1]
-                if words:
-                    expanded.add(words[0])
-        except Exception:
-            pass
-    return list(expanded)
+            items = _fetch(key, "search", part="snippet", type="video", q=word, order=order,
+                           maxResults=15, regionCode="KR", relevanceLanguage="ko", safeSearch="moderate",
+                           videoDuration="medium" if longform else "short",
+                           publishedAfter=(now - timedelta(days=30 if order == "relevance" else 7))
+                           .strftime("%Y-%m-%dT%H:%M:%SZ"))
+        except ValueError:
+            print("::warning::검색 실패. 기존 영상의 통계 갱신을 계속합니다.")
+            continue
+        for item in items:
+            vid = item.get("id", {}).get("videoId", "")
+            if VIDEO_ID.fullmatch(vid):
+                targets.setdefault(vid, (word, longform))
+    for vid in tracked(latest, now):
+        targets.setdefault(vid, (latest[vid][1], None))
 
-def collect_shorts():
-    filename = "shorts_history.csv"
-    file_exists = os.path.isfile(filename)
-    
-    # 키워드 자동 확장 적용
-    target_keywords = get_expanded_keywords(BASE_KEYWORDS)
-    
-    with open(filename, mode="a", newline="", encoding="utf-8-sig") as f:
-        writer = csv.writer(f)
-        if not file_exists:
-            writer.writerow(["timestamp", "keyword", "video_id", "title", "channel_title", "view_count", "duration_sec"])
-
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-
-        for kw in target_keywords:
+    def details(ids, endpoint, part):
+        for start in range(0, len(ids), 50):
             try:
-                # 쇼츠 검색 API 호출 (키워드당 상위 10개)
-                search_res = youtube.search().list(
-                    q=kw,
-                    part="id,snippet",
-                    type="video",
-                    videoDuration="short",
-                    maxResults=10
-                ).execute()
+                yield from _fetch(key, endpoint, part=part, id=",".join(ids[start:start + 50]))
+            except ValueError:
+                print(f"::warning::{endpoint} 일부 항목을 가져오지 못했습니다.")
 
-                video_ids = [item["id"]["videoId"] for item in search_res.get("items", [])]
+    selected = {}
+    for item in details(list(targets), "videos", "snippet,statistics,contentDetails"):
+        vid = item.get("id")
+        if vid not in targets or vid in selected:
+            continue
+        word, longform = targets[vid]
+        snippet, stats = item.get("snippet", {}), item.get("statistics", {})
+        seconds = _seconds(item.get("contentDetails", {}).get("duration", ""))
+        if seconds <= 0 or (longform is not None and (seconds > 180) != longform):
+            continue
+        if not str(stats.get("viewCount", "")).isdecimal() or not snippet.get("channelId"):
+            continue
+        selected[vid] = (word, seconds, snippet, stats)
+        if len(selected) == LIMIT:
+            break
+    if not selected:
+        raise RuntimeError("저장할 영상이 없습니다. API 권한과 할당량을 확인해 주세요. 기존 CSV는 유지됩니다.")
+    channel_ids = sorted({s[2]["channelId"] for s in selected.values()})
+    channels = {c["id"]: c for c in details(channel_ids, "channels", "snippet,statistics")}
+    new_rows = []
+    for vid, (word, seconds, snip, stats) in selected.items():
+        cid = snip["channelId"]
+        channel = channels.get(cid, {})
+        counts = channel.get("statistics", {})
+        subs = "" if counts.get("hiddenSubscriberCount") else counts.get("subscriberCount", "")
+        new_rows.append([
+            stamp, word, vid, snip["title"], snip["channelTitle"], stats["viewCount"], seconds,
+            snip.get("publishedAt", ""), subs, stats.get("likeCount", ""), stats.get("commentCount", ""),
+            channel.get("snippet", {}).get("country", ""), cid,
+        ])
+    extend(path, new_rows)
+    added = len(selected.keys() - latest.keys())
+    print(f"UTC {stamp} | 신규 영상 {added}개, 기존 영상 갱신 {len(selected)-added}개")
+    return len(new_rows)
 
-                if not video_ids:
-                    continue
-
-                # 상세 정보 (조회수, 재생시간) 가져오기
-                videos_res = youtube.videos().list(
-                    part="snippet,statistics,contentDetails",
-                    id=",".join(video_ids)
-                ).execute()
-
-                for item in videos_res.get("items", []):
-                    v_id = item["id"]
-                    title = item["snippet"]["title"]
-                    channel = item["snippet"]["channelTitle"]
-                    views = int(item["statistics"].get("viewCount", 0))
-                    
-                    writer.writerow([now_str, kw, v_id, title, channel, views, 60])
-            except Exception as e:
-                print(f"Error collecting for keyword {kw}: {e}")
 
 if __name__ == "__main__":
     collect_shorts()

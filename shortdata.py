@@ -1,0 +1,214 @@
+"""Video history and YouTube search for 숏파.
+
+Each row contains id, title, channel, views, seconds, last/first observation
+times (KST), initial views, keyword, subscribers, upload time (ISO), likes,
+comments, country and channel ID. Unknown subscriber counts stay null.
+"""
+
+import csv
+from datetime import datetime, timedelta, timezone
+import http.client
+import json
+import math
+import re
+from urllib.parse import urlencode
+
+
+KST = timezone(timedelta(hours=9))
+VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+FIELDS = {"timestamp", "keyword", "video_id", "title", "channel_title", "view_count", "duration_sec"}
+METADATA = ("published_at", "subscriber_count", "like_count", "comment_count", "country", "channel_id")
+TOPICS = [
+    re.compile(s, re.I) for s in (
+        "일상|브이로그|vlog", "예능|아이돌|카리나|장원영|연예|방송|이슈", "영화|애니|드라마",
+        "패션|코디|꿀팁|스타일|가방|관리", "웃긴|개그|코미디|웃음|ㅋㅋ|밈", "노래|라이브|음악|무대|댄스",
+        "축구|야구|운동|스포츠", "고양이|강아지|댕댕|반려|동물|냥이", "뉴스|정치", "교육|공부|영어",
+        "게임|배그", "여행|공항|호텔", "자동차|신차|시승", "기술|아이폰|갤럭시|과학|디지털",
+        "추천템|애착템|최애템|내돈내산|왓츠인|쇼핑|구매|착용", "뷰티|메이크업|립밤|화장|피부|크림|향수|틴트",
+        "요리|레시피|먹방|맛집|식재료",
+    )
+]
+
+
+def _count(value, default=0):
+    try:
+        result = int((value or "").replace(",", ""))
+        return result if result >= 0 else default
+    except ValueError:
+        return default
+
+
+def load(path):
+    """Read UTC snapshots in any order. Legacy 60-second placeholders become zero."""
+    found = {}
+    metadata_stamps = {}
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames is None:
+                return []
+            if not FIELDS.issubset(reader.fieldnames):
+                raise ValueError("수집 파일의 열 이름을 확인해 주세요.")
+            for entry in reader:
+                vid = (entry["video_id"] or "").strip()
+                if not VIDEO_ID.fullmatch(vid):
+                    continue
+                try:
+                    stamp = datetime.fromisoformat(entry["timestamp"].strip())
+                    if stamp.tzinfo is None:
+                        stamp = stamp.replace(tzinfo=timezone.utc)
+                    stamp = stamp.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S")
+                    views = int(entry["view_count"].replace(",", ""))
+                    seconds = int(float(entry["duration_sec"]))
+                except (TypeError, ValueError, AttributeError, OverflowError):
+                    continue
+                if views < 0 or seconds <= 0:
+                    continue
+                # Updating the header alone leaves old cells empty or absent.
+                published, subscribers, likes, comments, country, cid = (
+                    (entry.get(col) or "").strip() for col in METADATA
+                )
+                extended = any((published, subscribers, likes, comments, country, cid))
+                if not extended and seconds == 60:
+                    seconds = 0
+                prev = found.get(vid)
+                if prev and stamp < prev[6]:
+                    prev[6:8] = [stamp, views]
+                if not prev or stamp > prev[5] or (stamp == prev[5] and extended):
+                    initial = prev[6:8] if prev else [stamp, views]
+                    extra = prev[9:] if prev else [None, "", 0, 0, "", ""]
+                    found[vid] = [
+                        vid, entry["title"] or "", entry["channel_title"] or "", views,
+                        seconds, stamp, *initial, entry["keyword"] or "", *extra,
+                    ]
+                if extended and stamp >= metadata_stamps.get(vid, ""):
+                    metadata_stamps[vid] = stamp
+                    found[vid][9:] = [
+                        _count(subscribers, None), published, _count(likes),
+                        _count(comments), country, cid,
+                    ]
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeError, csv.Error):
+        raise ValueError("수집 파일을 읽을 수 없습니다. UTF-8 CSV 파일을 확인해 주세요.") from None
+    return sorted(found.values(), key=lambda r: r[5], reverse=True)
+
+
+def sample(rows):
+    """Return only a limited public preview with different channels and topics."""
+    shorts = [r for r in rows if 0 <= r[4] <= 180]
+    if not shorts:
+        return []
+    latest = datetime.fromisoformat(max(r[5] for r in shorts))
+
+    def rank(r):
+        last = datetime.fromisoformat(r[5])
+        days = (last - datetime.fromisoformat(r[6])).total_seconds() / 86400
+        daily = max(0, r[3] - r[7]) / max(days, 1)
+        score = math.log10(1 + r[3]) + math.log10(1 + daily)
+        return score + 2 * bool(re.search("[가-힣]", r[1])) - min(4, (latest - last).days / 7)
+
+    shorts.sort(key=rank, reverse=True)
+    picks, channels = {}, set()
+    for row in shorts:
+        key = row[14] or row[2]
+        if key and key not in channels:
+            picks[row[0]] = row
+            channels.add(key)
+        if len(picks) >= 3:
+            break
+    waiting = TOPICS.copy()
+    for row in shorts:
+        text = " ".join([row[1], row[2], row[8]])
+        rest = [rx for rx in waiting if not rx.search(text)]
+        if len(rest) != len(waiting):
+            picks[row[0]] = row
+            waiting = rest
+        if not waiting:
+            break
+    return list(picks.values())[:24]
+
+
+def _fetch(key, endpoint, **params):
+    """Send credentials to the fixed HTTPS origin only. Never echo API bodies."""
+    conn = http.client.HTTPSConnection("www.googleapis.com", timeout=12)
+    try:
+        conn.request("GET", "/youtube/v3/" + endpoint + "?" + urlencode(params),
+                     headers={"X-Goog-Api-Key": key})
+        response = conn.getresponse()
+        raw = response.read(2_000_000)
+        if response.status in (403, 429):
+            raise ValueError("YouTube 요청이 제한됐습니다. 일일 할당량과 API 키 권한을 확인해 주세요.")
+        if response.status in (400, 401):
+            raise ValueError("YouTube API 키와 검색 조건을 확인해 주세요.")
+        if response.status != 200:
+            raise ValueError("YouTube 검색에 실패했습니다. 잠시 뒤 다시 시도해 주세요.")
+        items = json.loads(raw)["items"]
+        if not isinstance(items, list):
+            raise TypeError
+        return items
+    except (OSError, http.client.HTTPException, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
+        raise ValueError("YouTube에 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요.") from None
+    finally:
+        conn.close()
+
+
+def _seconds(duration):
+    match = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", duration)
+    if not match:
+        return 0
+    return sum(int(n or 0) * factor for n, factor in zip(match.groups(), (86400, 3600, 60, 1)))
+
+
+def youtube(key, query, order="relevance", days=7, longform=False, region="KR"):
+    """Fetch one page. Video length is a proxy for Shorts, not a format flag."""
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", key.strip()):
+        raise ValueError("관리자가 서버에 YouTube API 키를 등록해야 합니다.")
+    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 100:
+        raise ValueError("검색어를 1~100자로 입력해 주세요.")
+    if order not in ("relevance", "viewCount", "date"):
+        raise ValueError("검색 정렬 기준을 확인해 주세요.")
+    if not isinstance(region, str) or not re.fullmatch(r"[A-Z]{2}", region):
+        raise ValueError("검색 국가를 선택해 주세요.")
+    if days is not None and (type(days) is not int or not 0 <= days <= 3650):
+        raise ValueError("검색 기간을 확인해 주세요.")
+    key, query = key.strip(), query.strip()
+    params = dict(part="snippet", q=query, type="video", order=order, maxResults=50,
+                  regionCode=region, safeSearch="moderate",
+                  videoDuration="any" if longform else "short")
+    now = datetime.now(timezone.utc)
+    if days:
+        params["publishedAfter"] = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    matches = _fetch(key, "search", **params)
+    ids = [item["id"]["videoId"] for item in matches if item.get("id", {}).get("videoId")]
+    if not ids:
+        return []
+    details = _fetch(key, "videos", id=",".join(ids), part="snippet,statistics,contentDetails")
+    videos = {item["id"]: item for item in details}
+    cids = {item["snippet"]["channelId"] for item in details if item.get("snippet", {}).get("channelId")}
+    channels = {}
+    if cids:
+        info = _fetch(key, "channels", id=",".join(sorted(cids)), part="snippet,statistics")
+        channels = {item["id"]: item for item in info}
+    stamp = now.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S")
+    rows = []
+    for vid in dict.fromkeys(ids):
+        item = videos.get(vid, {})
+        seconds = _seconds(item.get("contentDetails", {}).get("duration", ""))
+        if not VIDEO_ID.fullmatch(vid) or seconds <= 0 or (seconds > 180) != bool(longform):
+            continue
+        snip = item.get("snippet", {})
+        stats = item.get("statistics", {})
+        cid = snip.get("channelId", "")
+        channel = channels.get(cid, {})
+        cstats = channel.get("statistics", {})
+        subs = cstats.get("subscriberCount")
+        subscribers = None if subs is None or cstats.get("hiddenSubscriberCount") else int(subs)
+        views = int(stats.get("viewCount", 0))
+        rows.append([
+            vid, snip.get("title", ""), snip.get("channelTitle", ""), views, seconds, stamp,
+            stamp, views, query, subscribers, snip.get("publishedAt", ""),
+            int(stats.get("likeCount", 0)), int(stats.get("commentCount", 0)),
+            channel.get("snippet", {}).get("country", ""), cid,
+        ])
+    return rows

@@ -1,0 +1,260 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>숏파 · Shorts Finder</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8fafc;color:#0f172a;font:15px/1.55 Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.3px;--side:288px}button,input,select{font:inherit;color:inherit;cursor:pointer;border:none;background:none;font-weight:650}button:hover,a:hover{filter:brightness(.94);opacity:.88}button:focus-visible,a:focus-visible{outline:3px solid #818cf8}a{color:inherit;text-decoration:none}aside,header{background:white;position:fixed;top:0;z-index:3}aside{left:0;width:var(--side);bottom:0;border-right:1px solid #edf1f5;display:flex;flex-direction:column;z-index:4}header,.logo,nav button,.flex,footer,.row{display:flex;align-items:center;gap:13px}header,.logo{height:72px;min-height:72px;border-bottom:1px solid #f1f5f9;font-size:17px;font-weight:850}.logo{padding-left:23px}header{left:var(--side);right:0;padding:0 36px;line-height:1.3}small,.muted{color:#64748b;font-size:13px;font-weight:500}header small{display:block;color:#8795ab}i,.avatar{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:14px;background:linear-gradient(135deg,var(--a),var(--b));color:white;font-style:normal;flex-shrink:0}svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}.logo i{--a:#fbb000;--b:#b45309;box-shadow:0 3px 10px #f59e0b44}.avatar{margin-left:auto;border-radius:50%;background:#ffedd5;color:#ac540e;font-weight:900;font-size:14px;border:2px solid #fff;box-shadow:0 1px 5px #0002}
+nav{padding:26px 13px 12px;overflow:auto;flex:1}nav label{display:block;color:#94a3b8;font-size:11px;font-weight:700;margin:0 14px 10px}nav button{width:100%;color:#596a80;border-radius:15px;padding:6px 14px;margin-bottom:2px;font-weight:600;font-size:16px}nav i{width:32px;height:32px;background:color-mix(in srgb,var(--a) 15%,white);color:var(--b);border-radius:10px}nav .on,.primary{background:linear-gradient(120deg,var(--a),var(--b));color:#fff;font-weight:800;box-shadow:0 6px 19px color-mix(in srgb,var(--a) 32%,transparent)}nav .on i{background:#fff3;color:white}footer{padding:16px;border-top:1px solid #eee;color:#94a3b8;font-size:11px;justify-content:space-between}footer .avatar{margin:0}
+main{margin-left:var(--side);padding:108px 36px 60px}.home{max-width:1008px}h1,h2,h3,p{margin:0}h1{font-size:27px;font-weight:900;margin-bottom:4px}h2{font-size:20px;line-height:1.45;overflow-wrap:anywhere}h3{font-size:16px}p{color:#475569;margin:5px 0 9px}.date{font-weight:700;color:#64748b;font-size:16px}.seg{display:inline-flex;background:#e9eef4;padding:4px;border-radius:15px;margin:14px 0 13px}.seg button{padding:8px 22px;color:#475569}.seg .on{background:white;color:#111827;border-radius:9px;box-shadow:0 2px 5px #0002}.flex{flex-wrap:wrap;gap:9px}.chip,.star,.mini{background:white;border:1px solid #e8ebef;color:#334155;border-radius:40px;padding:8px 17px;font-size:15.5px}.chip.on{background:#0f172a;color:white;border-color:transparent}.card,.panel,dialog{background:white;border-radius:26px;padding:26px;box-shadow:0 3px 16px #0f172a0c,0 1px 3px #0f172a0a;border:1px solid #f0f2f5;margin-top:22px}.card{display:flex;gap:26px;align-items:flex-start}.thumb{width:180px;aspect-ratio:9/16;background:linear-gradient(145deg,#27324b,#080b11);border-radius:18px;overflow:hidden;position:relative;display:grid;place-items:center;flex-shrink:0;color:white}.thumb img{position:absolute;width:100%;height:100%;object-fit:cover}.thumb b{position:absolute;top:20%;text-align:center;padding:10px}.play{position:absolute;border-radius:50%;background:#0009;display:grid;place-items:center;width:54px;height:54px;font-size:20px;padding-left:3px}.info{flex:1;min-width:0}.row{justify-content:space-between;align-items:flex-start}.star{padding:0;display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;color:#94a3b8;box-shadow:0 1px 3px #0001}.star svg{width:19px;height:19px}.saved{color:#d97706;background:#fffbeb}.saved svg{fill:#fbbf24}.meta{margin:7px 0 18px;color:#64748b;font-weight:550}.meta strong{color:#0f172a}.why{color:#be123c;font-weight:850}.tips{border-radius:17px;background:#f8fafc;padding:15px 18px;margin:17px 0}.tips p{margin:7px 0 0}.tips span{color:#94a3b8;font-weight:bold;margin-right:7px}.mini{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:7px 13px}.mini svg{width:14px}.mint{background:#f0fdfa;color:#0f766e;border:0}.panel{margin:0 0 20px;padding:30px}.panel h3{font-size:14px;color:#8795ab;margin-bottom:14px}.panel h3:not(:first-child){border-top:1px solid #f1f5f9;margin-top:25px;padding-top:25px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:25px 0}.grid label{font-size:14px;color:#64748b;font-weight:600}input,select{width:100%;background:#f8fafc;border:1px solid #e8edf2;border-radius:14px;padding:13px;color:#0f172a;font-size:16px;margin-top:5px}input{cursor:text;font-size:18px;padding:18px}.primary{width:100%;padding:16px;font-size:18px;border-radius:16px}.topic .chip{color:var(--b);background:color-mix(in srgb,var(--a) 8%,white);border-color:color-mix(in srgb,var(--a) 22%,white)}.topic .chip.on{background:linear-gradient(130deg,#8956ed,#e54399);color:white;box-shadow:0 5px 14px #7c3aed40}.rank{display:grid;grid-template-columns:45px 1fr 1fr auto;align-items:center;gap:15px;padding:17px 0;border-bottom:1px solid #edf2f7}.rank button{text-align:left}.rank strong{color:#64748b}dialog{position:fixed;margin:auto;width:min(540px,94vw);padding:28px;color:#0f172a;max-height:90vh}dialog::backdrop{background:#0f172a66}#burger{display:none}.wide{max-width:1480px}.empty{padding:45px 20px;text-align:center;color:#64748b}.more{margin:20px auto;display:block}
+@media(max-width:1150px){body{--side:240px}nav button{font-size:14px;gap:9px}.card{gap:18px;padding:20px}main{padding:96px 22px 40px}.thumb{width:146px}.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:900px){aside{transform:translateX(-101%)}body.open aside{transform:none;box-shadow:0 0 0 100vw #0004}header{left:0;padding:0 14px;gap:9px}main{margin:0;padding:91px 15px}#burger{display:block;font-size:22px}}
+@media(max-width:620px){.card{display:grid;grid-template-columns:92px 1fr;gap:14px;padding:15px;border-radius:19px}.info{display:contents}.thumb{width:92px;grid-row:1/3;border-radius:12px}.info>:not(.row,.meta){grid-column:1/-1}.row{gap:5px}.meta{font-size:13px;margin:0}.star{width:28px;height:28px}.tips,.info p{margin:0}.tips p{margin-top:6px}h2{font-size:16px}h1{font-size:23px}.chip{font-size:13px;padding:7px 11px}.panel{padding:16px}.grid{gap:9px}.rank{grid-template-columns:25px 1fr auto;font-size:13px}.rank span{grid-column:2}.rank .mini{grid-column:3;grid-row:1/3}.flex{gap:6px}.play{width:35px;height:35px;font-size:15px}body{font-size:14px}header small{font-size:11px}}
+body{word-break:keep-all;overflow-wrap:anywhere}button{transition:filter .18s,background .18s}
+nav button{min-height:45px}nav .on{box-shadow:0 5px 18px color-mix(in srgb,var(--a) 33%,transparent)}
+main{min-height:100vh;padding-bottom:38px}header small{margin-top:3px}.logo{width:100%}
+h1{line-height:1.45}h2{font-weight:850}.card h2{font-size:21px}
+.pill{font-size:13px;color:#475569;font-weight:650;padding:7px 14px;border-radius:10px;background:#f1f5f9;white-space:nowrap}
+.act{background:#111b31;color:white;font-weight:750;padding:11px 19px;border-radius:12px}
+.act.pink{background:linear-gradient(115deg,#f43f5e,#df1951)}.act:disabled,button:disabled{opacity:.55;cursor:default}
+.railuser{display:flex;align-items:center;gap:9px;padding:0}.railuser b{font-size:13px;color:#475569}
+.right{margin-left:auto;display:flex;align-items:center;gap:9px}.right .avatar{margin-left:0}.owner{flex-shrink:0}
+.desc{color:#64748b;font-size:14px;margin:7px 0 0}
+dialog{width:min(470px,95vw);border-radius:22px;box-shadow:0 20px 90px #0f172a30}
+dialog input{font-size:16px;cursor:text;font-weight:500;margin:4px 0 15px;padding:13px}
+dialog label{font-size:14px;color:#475569;font-weight:650}dialog .act{width:100%}
+dialog .row{align-items:center;margin-bottom:10px}dialog .seg{margin:8px 0 18px;display:flex}dialog .seg button{flex:1;padding:8px 9px}
+dialog .close{color:#64748b;line-height:1;font-size:20px;padding:8px}
+#flash{position:fixed;bottom:23px;left:50%;transform:translateX(-50%);padding:13px 21px;background:#172337;color:white;border-radius:14px;box-shadow:0 4px 25px #0f172a24;z-index:15;max-width:94vw;width:max-content}
+#problem{color:#be123c;font-size:14px;margin-bottom:9px}
+.stats{margin-top:27px;color:#7a899f;font-size:13px}
+.banner{background:linear-gradient(110deg,#7738e6,#da2771);color:white;border-radius:19px;padding:25px;margin-bottom:22px}
+.banner p{color:#fff;margin-bottom:0}.banner .act{background:white;color:#5b21b6;margin-top:16px}
+.entries .row,.record{border-top:1px solid #edf1f5;padding:14px 0;align-items:center;flex-wrap:wrap}.record{display:flex;gap:14px}
+.entries .row:last-child{padding-bottom:0}.record img{width:90px;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.record b{flex:1;min-width:100px}.record .mini{margin-left:auto}.copy{line-height:1.8}
+.appbar{display:flex;gap:15px;align-items:center}.appbar i{width:50px;height:50px;border-radius:17px}.appbar svg{width:21px;height:21px}
+.favbar{display:flex;border-radius:18px;padding:9px;gap:4px}.favbar button{flex:1;padding:13px 0;border-radius:12px;color:#64748b}.favbar .on{background:#0f172a;color:white}
+.tag{font-size:12px;border-radius:8px;background:#fff1f2;color:#be123c;padding:4px 9px;margin-left:8px;font-weight:700}
+.hint{padding:16px;background:#f8fafc;border-radius:14px;color:#475569;margin-top:15px;font-size:14px}.warn{color:#a16207}
+@media(min-width:901px){.home{max-width:1008px}.seg{margin:15px 0 13px}}
+@media(max-width:700px){.card h2{font-size:17px}.right{gap:4px}.right .pill{padding:6px 8px;font-size:12px}.right .tag{display:none}header{font-size:15px}.right .avatar{display:none}header small{max-width:43vw;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.panel{border-radius:18px}.banner{padding:17px}.entries .row{gap:10px}.appbar i{width:37px;height:37px;border-radius:12px}.appbar{gap:10px}.act{font-size:14px;padding:10px 13px}.seg button{padding:8px 17px}.desc{font-size:13px}}
+@media(max-width:390px){header small{display:none}header i{display:none}.right .pill{font-size:11px}}
+</style>
+<aside><button class="logo" onclick="go(0)"><i><svg viewBox="0 0 24 24"><path d="M3 6l4 4 5-6 5 6 4-4-3 12H6Z M7 21h10"/></svg></i>숏파 · Shorts Finder</button><nav id="nav"></nav><footer id="foot"></footer></aside>
+<header id="head"></header><main id="main"></main><dialog id="box"></dialog><div id="flash" hidden role="status"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),num=n=>n>=1e8?+(n/1e8).toFixed(2)+'억':n>=1e4?+(n/1e4).toFixed(1)+'만':Math.round(n).toLocaleString('ko-KR')
+const menus=['오늘 만들 영상','황금 채널 발굴기','조회수 폭발 쇼츠 찾기','터진 영상','채널 랭킹','즐겨찾기','저장한 채널 새 소식','YouTube API 키 설정','구독 관리','요금제 안내','이용 가이드'],subs=['수집 영상에서 고른 오늘의 추천 3개','카테고리별 채널 분석','조건 맞춤 쇼츠 발굴','조회수 증가 속도 비교','수집 영상 기준 채널 비교','저장한 영상과 채널','저장한 채널의 최근 수집 영상','실시간 검색 연결 상태','현재 이용 상태','이용 가능한 기능','숏파 사용 방법']
+const colors=['f43f5e e11d48','06b6d4 2584ed','8b5cf6 e044a2','fb923c ea580c','34d399 059669','f59e0b ef4444','f59e0b ef4444','fbbf24 d97706','94a3b8 475569','f59e0b ef4444','94a3b8 475569'],paths=['M9 17h6M10 21h4M9 14C9 11 5 11 5 7a7 7 0 0 1 14 0c0 4-4 4-4 7','M5 20v-7m7 7V4m7 16V9','M17 17l5 5M19 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0','M12 2c1 7-6 7-3 12-2 0-3-2-3-4C0 25 24 25 18 10c-1-3-4-5-6-8Z','M3 17l6-7 4 4 8-9m-6 0h6v6','M12 2l3 6.5 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1Z','M2 12h5l3-9 5 18 3-9h4','M10 14l11-11m-4 4 3 3M12 16a5 5 0 1 1-10 0 5 5 0 1 1 10 0','M3 5h18v14H3zM3 10h18','M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z','M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14']
+const icon=i=>'<svg viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg>',theme=i=>'--a:#'+colors[i].replace(' ',';--b:#')
+let topics=['전체','인물/브이로그','엔터테인먼트','영화/애니','노하우/스타일','코미디','음악','스포츠','동물/반려동물','뉴스/정치','교육','게임','여행/이벤트','자동차','과학기술','연예인 추천템','뷰티','요리'],rx=[/./,/일상|브이로그|vlog/i,/예능|아이돌|카리나|장원영|연예|방송|이슈/,/영화|애니|드라마/,/패션|코디|꿀팁|스타일|가방|관리/,/웃긴|개그|코미디|웃음|ㅋㅋ|밈/,/노래|라이브|음악|무대|댄스/,/축구|야구|운동|스포츠/,/고양이|강아지|댕댕|반려|동물|냥이/,/뉴스|정치/,/교육|공부|영어/,/게임|배그/,/여행|공항|호텔/,/자동차|신차|시승/,/기술|아이폰|갤럭시|과학|디지털/,/추천템|애착템|최애템|내돈내산|왓츠인|쇼핑|구매|착용/,/뷰티|메이크업|립밤|화장|피부|크림|향수|틴트/,/요리|레시피|먹방|맛집|식재료/]
+const nav=$('nav'),main=$('main'),box=$('box'),head=$('head')
+
+let page=0, mode=0, cat=0, limit=12, data=[], liveRows=[], liveQuery='', all=[], latest='', auth=false
+let model={}, mem={v:[],c:[],k:[]}, groups=new Map(), recent=0, pending='', notified='', timer, refreshTimer
+const date=s=>Date.parse(s.replace(' ','T')+'+09:00')
+const kst=s=>s?new Date(s*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'없음'
+const stateName=s=>({pending:'승인 대기',approved:'승인 완료',suspended:'이용 정지',confirmed:'결제 승인',rejected:'반려'})[s]||'미신청'
+function mapRow([id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,channelId]){
+  let days=(date(last)-date(first))/864e5, speed=days>0?(v-old)/days:null
+  let a={id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,channelId,i:all.length,speed,text:(t+' '+c+' '+k).toLowerCase(),n:1,med:v}
+  all.push(a)
+  return a
+}
+function ingest(m){
+  model=m; auth=m.active; all=[]; groups=new Map(); latest=m.latest; recent=date(latest)||Date.now()
+  data=m.rows.map(mapRow)
+  for(let a of data){if(!groups.has(a.c))groups.set(a.c,[]);groups.get(a.c).push(a)}
+  liveRows=(m.live||[]).map(mapRow);liveQuery=m.query||''
+  mem={v:m.saved.map(v=>v.video_id),c:m.marks.c,k:m.marks.k}
+  for(let s of m.saved)if(!all.some(a=>a.id===s.video_id)){
+    mapRow([s.video_id,s.title,s.channel_title,s.view_count,0,s.timestamp,s.timestamp,s.view_count,s.keyword,null,'',s.like_count,s.comment_count,'',''])
+  }
+for(let g of groups.values()){let vs=g.map(a=>a.v).sort((a,b)=>a-b),med=vs[Math.floor(vs.length/2)];for(let a of g){a.med=med;a.n=auth?g.length:0;a.rank=(/[가-힣]/.test(a.t)?3:0)+(/추천템|애착템|꿀템|내돈내산|최애템|쇼핑|화장품|뷰티|립밤|왓츠인/.test(a.t)?2:0)+Math.log10(1+a.v)+Math.log10(1+Math.max(0,a.speed||0))+(g.length>=3?Math.min(2,Math.log10((a.v+1)/(med+1))):0)-Math.min(4,(recent-date(a.last))/864e5/7)}}
+}
+function post(type,extra={}){window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...extra},location.origin)}
+function toast(msg,wait=3600){
+  const el=$('flash');clearTimeout(timer);el.textContent=msg;el.hidden=!msg
+  if(wait)timer=setTimeout(()=>el.hidden=true,wait)
+}
+function send(op,fields={}){
+  if(pending||!model.nonce)return
+  pending=model.nonce
+  if(op==='search')toast('YouTube에서 영상을 찾고 있습니다…',0)
+  if(box.open && $('problem'))$('problem').textContent='처리 중…'
+  post('setComponentValue',{value:{op,nonce:pending,...fields},dataType:'json'})
+  clearTimeout(refreshTimer)
+  refreshTimer=setTimeout(()=>{pending='';toast('응답이 늦어지고 있습니다. 상태를 새로고침해 주세요.')},50000)
+}
+function go(n){
+  if(box.open)box.close()
+  page=n;cat=mode=0;limit=12;resetDiscover();document.body.classList.remove('open');window.scrollTo(0,0);render()
+}
+function requireMember(){
+  if(auth)return true
+  if(!model.user)access('login')
+  else {go(8);toast('가입 승인 및 이용권 상태를 확인해 주세요.')}
+  return false
+}
+function save(i,type){
+  if(!requireMember())return
+  let a=all[i];if(!a)return
+  if(type==='v')send('favorite',{vid:a.id})
+  else send('mark',{kind:'c',val:a.c})
+}
+function saveKeyword(s){if(requireMember())send('mark',{kind:'k',val:s})}
+function chan(i){if(requireMember())openChannel(all[i].c)}
+function set(key,v){if(key==='cat')cat=v;if(key==='mode')mode=v;limit=12;render()}
+function link(a){return 'https://www.youtube.com/'+(a.d<=180?'shorts/':'watch?v=')+a.id}
+function tabs(list,key,value,style='flex'){return `<div class="${style}">${list.map((s,i)=>`<button class="${style==='seg'?'':'chip'} ${i===value?'on':''}" style="${theme((i+4)%10)}" onclick="set('${key}',${i})">${s}</button>`).join('')}</div>`}
+function why(a){return (a.speed!==null?`첫 수집 이후 조회수가 ${num(a.v-a.old)}회 ${a.v>=a.old?'늘었어요':'변동했어요'}. 하루 평균 ${num(a.speed)}회 변화했어요.`:`${a.d?a.d+'초 ':''}영상이 조회수 ${num(a.v)}회를 기록했어요. 수집 기록이 1회라 증가 속도는 아직 알 수 없어요.`)}
+function compare(a){return auth&&a.n>=3&&a.med?`이 채널에서 수집한 영상 ${a.n}개의 조회수 중앙값(${num(a.med)}회) 대비 ${(a.v/a.med).toFixed(1)}배예요.`:`검색 키워드 · ${esc(a.k.split('|').slice(0,3).join(' · '))}`}
+function analyze(i){let a=all[i];if(!a)return;box.innerHTML=`<div class="row"><h2>영상 분석</h2><button onclick="box.close()">✕</button></div><p>${esc(a.t)}</p><div class="tips">${esc(a.c)} · ${a.d?a.d+'초':''}<p>첫 수집　${a.first} · ${num(a.old)}회</p><p>최근 수집　${a.last} · ${num(a.v)}회</p>${a.pub?'게시일　'+esc(a.pub):''}</div><p>${why(a)}</p><p>${compare(a)}</p><button class="mini" onclick="box.close();chan(${i})">이 채널 모아보기</button> <a class="mini mint" target="_blank" rel="noopener" href="${link(a)}">YouTube 열기 ↗</a>`;if(!box.open)box.showModal()}
+function saver(a){return `<button class="mini ${mem.c.includes(a.c)?'saved':''}" onclick="save(${a.i},'c')">${icon(5)} 채널 ${mem.c.includes(a.c)?'저장됨':'저장'}</button>`}
+function card(a){let yes=mem.v.includes(a.id),name=esc(a.t.split('#')[0].trim()||a.t),shop=rx[15].test(a.text)||rx[16].test(a.text)
+return `<article class="card"><a class="thumb" target="_blank" rel="noopener" href="${link(a)}" aria-label="유튜브에서 재생"><b>${esc(a.c)}</b><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${a.id}/hqdefault.jpg" onerror="this.remove()"><span class="play">▶</span></a>
+<div class="info"><div class="row"><h2><a href="${link(a)}" target="_blank" rel="noopener">${name}</a></h2><button class="star ${yes?'saved':''}" aria-label="${yes?'즐겨찾기 해제':'즐겨찾기 추가'}" aria-pressed="${yes}" onclick="save(${a.i},'v')">${icon(5)}</button></div>
+<div class="meta">${esc(a.c)}　·　${a.sub!=null?'구독자 '+num(a.sub):a.d?a.d+'초':'길이 미확인'}　·　조회수 <strong>${num(a.v)}</strong></div>
+<div class="why">왜 터졌나</div><p>${why(a)}</p><p>${compare(a)}</p>
+<div class="tips"><h3>내 영상에 써먹을 점</h3><p><span>1.</span>${!a.d?'시작 3초 안에 영상의 핵심 행동을 보여 주세요.':a.d>180?'초반에 결과를 예고하고 과정과 반전을 순서대로 담아 보세요.':a.d<=20?'길이가 '+a.d+'초예요. 첫 장면에서 핵심 행동을 바로 보여 주세요.':'길이가 '+a.d+'초예요. 상황 → 사건 → 결말 순으로 짧게 나눠 보세요.'}</p>
+<p><span>2.</span>${shop?'제품을 쓰는 장면으로 시작하고, 시청자가 궁금해할 제품명은 뒤에 공개해 보세요.':name.includes('?')?'제목의 질문에 답하는 장면을 마지막까지 남겨 두세요.':'제목에서 핵심 인물과 행동을 한 줄로 짚어 보세요.'}</p></div>
+<div class="flex">${saver(a)}<button class="mini mint" onclick="analyze(${a.i})">${icon(1)} 분석</button></div></div></article>`}
+function home(){
+  const day=new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Seoul'})
+  const seen=new Set()
+  const rows=(mode?[...new Map([...data,...liveRows].filter(a=>a.d>180).map(a=>[a.id,a])).values()]:data.filter(a=>a.d<=180))
+    .filter(a=>rx[cat].test(a.text)).sort((a,b)=>(b.rank||b.v)-(a.rank||a.v))
+    .filter(a=>!seen.has(a.c)&&seen.add(a.c)).slice(0,3)
+  let caption=mode?'수집 자료와 실시간 검색 결과 중 3분이 넘는 영상을 골랐습니다.':
+    '조회수와 일평균 증가량을 기준으로 서로 다른 채널의 영상을 골랐습니다.'
+  return `<div class="date">${day}</div><h1>오늘 만들 영상${rows.length?' '+rows.length+'개':''}</h1>
+    <p>${caption}</p>${tabs(['쇼츠','롱폼'],'mode',mode,'seg')}${tabs(topics.slice(0,15),'cat',cat)}
+    ${rows.length?rows.map(card).join(''):`<div class="panel empty" style="margin-top:22px">${mode?'롱폼을 보려면 YouTube 검색에서 롱폼을 선택해 주세요.':auth?'해당 분야에 수집된 영상이 없습니다.':'이 분야의 미리보기 영상이 없습니다.'}<br><br><button class="act" onclick="go(2)">영상 찾기</button></div>`}
+    <div class="stats">최근 수집 ${esc(latest||'기록 없음')} · 총 ${model.count.toLocaleString()}개 ${!auth?' · 미리보기':''}</div>`
+}
+function access(type='login'){
+  const owner=type==='owner', join=type==='register'
+  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+    ${owner?'':`<div class="seg"><button class="${join?'':'on'}" onclick="access('login')">로그인</button><button class="${join?'on':''}" onclick="access('register')">회원가입</button></div>`}
+    ${owner&&!model.configured?'<div class="hint">Streamlit Secrets의 [admin] 항목에 16자 이상의 password를 등록한 후 로그인해 주세요.</div>':
+    `<form id="authform">
+      ${owner?'':'<label>아이디<input id="uid" autocomplete="username" required minlength="3" maxlength="24" placeholder="한글, 영문, 숫자, 밑줄 3~24자"></label>'}
+      <label>비밀번호<input id="pw" type="password" autocomplete="${join?'new-password':'current-password'}" minlength="${owner?16:10}" maxlength="${owner?256:128}" required placeholder="${owner?16:10}자 이상"></label>
+      ${join?'<label>비밀번호 확인<input id="pw2" type="password" autocomplete="new-password" required></label><p class="desc">테스트용 계정입니다. 다른 곳에서 쓰지 않는 비밀번호를 사용하세요. 서버가 초기화되면 가입 정보가 사라질 수 있습니다.</p>':''}
+      <div id="problem" role="alert"></div><button class="act pink">${join?'가입 승인 신청':'로그인'}</button>
+    </form>`}
+    <p style="text-align:center;margin-top:15px"><button class="muted" onclick="access('${owner?'login':'owner'}')">${owner?'회원 로그인':'관리자 로그인'}</button></p>`
+  if($('authform'))$('authform').onsubmit=e=>{
+    e.preventDefault();const password=$('pw').value
+    if(join&&password!==$('pw2').value){$('problem').textContent='비밀번호가 서로 다릅니다.';return}
+    send(type,{password,name:owner?'':$('uid').value.trim()})
+    $('pw').value='';if(join)$('pw2').value=''
+  }
+  if(!box.open)box.showModal()
+  box.querySelector('input')?.focus()
+}
+function manage(){
+  return `<div class="row"><h1>회원 및 이용권 관리</h1><button class="pill" onclick="send('refresh')">새로고침</button></div>
+  <p>테스트 환경입니다. 결제 승인 시 실제 청구 없이 이용 기간만 연장됩니다.</p>
+  <section class="panel entries"><h2>가입 신청 및 회원 ${model.users.length}명</h2>
+  ${model.users.map((u,i)=>`<div class="row"><div><b>${esc(u.name)}</b>　${stateName(u.state)}<br><small>만료　${kst(u.expires)}</small></div>
+  <div class="flex">${u.state!=='approved'?`<button class="act" onclick="send('state',{name:model.users[${i}].name,state:'approved'})">${u.state==='pending'?'가입 승인':'정지 해제'}</button>`:''}
+  ${u.state!=='suspended'?`<button class="pill" onclick="send('state',{name:model.users[${i}].name,state:'suspended'})">이용 정지</button>`:''}</div></div>`).join('')||'<p>등록된 회원이 없습니다.</p>'}</section>
+  <section class="panel entries"><h2>가상 결제 내역</h2>${model.payments.map(p=>`<div class="row"><div><b>${esc(p.name)}</b>　19,900원 · ${stateName(p.state)}<br><small>신청　${kst(p.created)} ${p.expires?' · 만료 '+kst(p.expires):''}</small></div>
+  ${p.state==='pending'?`<div class="flex"><button class="act pink" onclick="send('confirm',{pid:${p.id}})">한 달 승인</button><button class="pill" onclick="send('reject',{pid:${p.id}})">반려</button></div>`:''}</div>`).join('')||'<p>신청이 없습니다.</p>'}</section>`
+}
+
+function libraryPage(){
+  const listTitle=page===5?'즐겨찾기':'저장한 채널 새 소식'
+  const caption=page===5?`저장한 채널 ${mem.c.length}개 · 영상 ${mem.v.length}개 · 키워드 ${mem.k.length}개`:'최근 저장한 채널 20개의 영상 중 지난 7일 사이 게시된 영상을 모았어요.'
+  const hero=`<section class="panel appbar"><i style="${theme(page)}">${icon(page)}</i><div><h2>${listTitle}</h2><small>${caption}</small></div>${page===6?'<button class="pill right" onclick="send(\'refresh\')">↻ 새로고침</button>':''}</section>`
+  const bar=page===5?`<div class="panel favbar">${['채널','영상','키워드'].map((s,j)=>`<button class="${mode===j?'on':''}" onclick="set('mode',${j})">${s}　${[mem.c,mem.v,mem.k][j].length}</button>`).join('')}</div>`:''
+  if(!auth)return hero+bar+locked()
+  let rows=[]
+  if(page===6){
+    const followed=mem.c.slice(0,20)
+    rows=[...new Map([...data,...liveRows].filter(a=>followed.includes(a.c)&&a.pub&&Date.parse(a.pub)>=Date.now()-604800000).map(a=>[a.id,a])).values()].sort((a,b)=>b.v-a.v).map(card)
+  }else if(mode===1){
+    rows=mem.v.map(id=>all.find(a=>a.id===id)).filter(Boolean).map(card)
+  }else{
+    let k=mode===0?'c':'k'
+    rows=mem[k].map((name,i)=>`<div class="record"><b>${esc(name)}</b><button class="mini mint" onclick="${k==='c'?'openChannel':'openKeyword'}(mem.${k}[${i}])">영상 보기</button>
+    <button class="mini" onclick="send('mark',{kind:'${k}',val:mem.${k}[${i}]})">저장 해제</button></div>`)
+  }
+  return hero+bar+(rows.length?`<div class="${page===5&&mode!==1?'panel':''}">${rows.slice(0,limit).join('')}</div>`+(rows.length>limit?'<button class="chip more" onclick="limit+=12;render()">더 보기</button>':''):
+    `<div class="panel empty">${page===6?'최근 7일 내 게시일이 확인된 수집 영상이 없습니다.':'관심 있는 영상, 채널 또는 검색어를 저장해 보세요.'}<br><br><button class="act" onclick="go(2)">영상 찾기</button></div>`)
+}
+function locked(){
+  return `<div class="panel empty">회원 승인과 이용권 확인 후 사용할 수 있습니다.<br><br><button class="act" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인 · 회원가입'}</button></div>`
+}
+function account(){
+  if(model.admin)return manage()
+  const u=model.user, pay=model.payment, waiting=pay?.state==='pending'
+  return `<section class="panel"><div class="row"><h2>${u?esc(u.name)+'님의 이용 상태':'숏파 회원 계정'}</h2><button class="pill" onclick="send('refresh')">↻ 상태 확인</button></div>
+    ${u?`<div class="hint">가입　<b>${stateName(u.state)}</b>　·　이용권　<b>${auth?'이용 중':u.expires?'만료':'미사용'}</b><p>만료 시각　${kst(u.expires)}　·　한국 시간</p>
+    <p>최근 가상 결제　${stateName(pay?.state)} ${pay?' · '+kst(pay.created):''}</p></div>
+    <p>${u.state==='pending'?'가입 신청이 접수됐습니다. 관리자 승인 후 이용권을 신청하세요.':u.state==='suspended'?'이용이 정지되었습니다. 관리자에게 문의해 주세요.':waiting?'관리자가 가상 결제를 확인하면 이용 기간이 반영됩니다.':'한 달 단위로 직접 연장할 수 있습니다.'}</p>`:
+    '<p>가입 신청 후 관리자가 승인하면 가상 이용권을 신청할 수 있습니다.</p><div class="flex"><button class="act pink" onclick="access(\'register\')">회원가입</button><button class="pill" onclick="access(\'login\')">로그인</button></div>'}</section>
+    ${pricing()}`
+}
+function pricing(){
+  let can=model.user?.state==='approved', waiting=model.payment?.state==='pending'
+  return `<div class="banner"><b>숏파 한 달 이용권　·　가상 결제</b><h1>19,900원</h1><p>영상 탐색, 채널 랭킹, 개인 즐겨찾기와 새 소식을 이용할 수 있습니다.</p>
+    ${model.admin?'':`<button class="act" ${waiting?'disabled':''} onclick="${can?"send('pay')":model.user?'go(8)':"access('register')"}">${waiting?'가상 결제 승인 대기':can?(auth?'한 달 직접 연장 신청':'가상 결제 신청'):model.user?'가입 상태 확인':'가입 신청하기'}</button>`}</div>
+    <section class="panel copy"><h2>이용 기간 안내</h2><p>관리자가 가상 결제를 승인한 시각부터 다음 달 같은 날 같은 시각까지 이용합니다. 해당 날짜가 없으면 다음 달 말일에 만료됩니다.</p>
+    <p>기간이 남았을 때 직접 연장하면 기존 만료일부터 한 달을 더합니다.</p><div class="hint">테스트 중에는 실제 청구와 자동 결제가 없습니다. 서버 초기화 시 계정과 즐겨찾기 등 테스트 기록이 사라질 수 있습니다.</div></section>`
+}
+function settings(){
+  let lag=latest?(Date.now()-date(latest))/3600000:Infinity
+  return `<div class="panel"><div class="row"><h2>숏파 자동 수집</h2><button class="pill" onclick="send('refresh')">↻ 새로고침</button></div>
+  <p>숏파가 YouTube에서 직접 영상을 찾아 조회수와 채널 정보를 갱신합니다.</p>
+  <div class="hint">최근 수집　<b>${esc(latest||'기록 없음')} KST</b>　·　영상 ${model.count.toLocaleString()}개<br>실행 예약　매시간　·　자료 출처　YouTube Data API
+  ${lag>4?'<p class="warn">최근 4시간 동안 새 자료가 들어오지 않았습니다. 자동 수집 실행 기록을 확인해 주세요.</p>':''}</div>
+  <p class="desc">수집 시각은 예약 실행 지연이나 할당량에 따라 달라질 수 있습니다.</p></div>
+  <section class="panel"><h2>YouTube API 키 설정</h2><p>실시간 검색용 서버 키　<b>${model.api?'등록됨':'미등록'}</b></p><p>실시간 검색과 예약 수집은 별도로 동작합니다. 회원은 키를 입력할 필요가 없습니다.</p>
+  ${model.admin?'<div class="hint">검색용 키는 Streamlit Secrets의 [youtube] api_key에, 수집용 키는 GitHub Actions의 YOUTUBE_API_KEY에 등록하세요. 코드와 댓글에 키를 남기지 마세요.</div>':''}
+  <button class="act" onclick="go(2)">쇼츠 찾기</button></section>`
+}
+function guide(){
+  return `<section class="panel copy"><h1>숏파 이용 가이드</h1>
+  <div class="tips"><h3>1. 오늘 만들 영상</h3><p>분야를 선택하고 세로 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서는 첫 기록과 최근 기록의 차이를 볼 수 있습니다.</p></div>
+  <div class="tips"><h3>2. 채널과 소재 발굴</h3><p>쇼츠 찾기에서 수집 자료를 먼저 검색해 보세요. 실시간 검색을 선택하면 YouTube의 최신 검색 결과를 불러옵니다. 3분 이하 영상을 쇼츠 후보로 분류하므로 가로 영상도 포함될 수 있습니다.</p></div>
+  <div class="tips"><h3>3. 터진 영상과 랭킹</h3><p>일평균 조회수 변화는 첫 수집과 최근 수집 사이의 조회수 차이를 경과 일수로 나눈 값입니다. 한 번만 관측된 영상은 증가 속도를 표시하지 않습니다. 같은 이름의 채널은 함께 집계될 수 있습니다.</p></div>
+  <div class="tips"><h3>4. 꾸준히 관찰하기</h3><p>별표로 영상과 채널을 저장하세요. 저장한 채널 새 소식에서는 숏파가 수집한 영상 중 게시일이 확인된 최근 일주일의 영상을 볼 수 있어요.</p></div>
+  <p class="desc">예전 수집 기록에는 채널 구독자 수, 게시일, 정확한 재생 시간이 없을 수 있습니다. 확인되지 않은 값은 해당 필터에서 제외합니다.</p>
+  <button class="act" onclick="go(0)">오늘의 추천 보기</button></section>`
+}
+function render(){
+  let who=model.admin?'관리자':model.user?.name
+  let badge=who?`<button class="pill" onclick="go(8)">${esc(who)}</button><button class="pill" onclick="send('logout')">로그아웃</button>`:
+    `<button class="pill" onclick="access('login')">로그인</button><button class="act pink" onclick="access('register')">회원가입</button>`
+  nav.innerHTML='<label>메뉴</label>'+menus.map((s,i)=>`<button style="${theme(i)}" class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})"><i>${icon(i)}</i>${i===8&&model.admin?'회원 및 이용권 관리':s}</button>`).join('')
+  head.innerHTML=`<button id="burger" aria-label="메뉴" onclick="document.body.classList.toggle('open')">☰</button><i style="${theme(page)}">${icon(page)}</i><div>${page===8&&model.admin?'회원 및 이용권 관리':menus[page]}<small>${subs[page]}</small></div><div class="right">${badge}</div>`
+  $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${esc((who||'숏')[0])}</span><b>${who?esc(who):'미리보기'}</b></button><span>v5.0</span>`
+  main.innerHTML=`<div class="${page===0?'home':'wide'}">${page===0?home():page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
+}
+/* DISCOVER */
+document.addEventListener('click',e=>{if(!e.target.closest('aside,#burger'))document.body.classList.remove('open')})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('open')})
+window.addEventListener('message',e=>{
+  if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='streamlit:render')return
+  const m=e.data.args?.model
+  if(!m||m.nonce===model.nonce)return
+  const prev=model.user?.name||model.admin
+  ingest(m)
+  const f=m.feedback
+  if(pending&&pending!==m.nonce){pending='';clearTimeout(refreshTimer)}
+  if(f&&f.id!==notified){
+    notified=f.id
+    if(f.ok&&['login','register','owner','logout'].includes(f.op)){
+      if(box.open)box.close()
+      page=f.op==='owner'||m.user&&!auth?8:0;cat=mode=0;resetDiscover();window.scrollTo(0,0)
+    }
+    if(!f.ok&&box.open&&$('problem'))$('problem').textContent=f.message
+    else if(f.op!=='refresh'||!f.ok)toast(f.message)
+  }
+  if(prev&&!m.user&&!m.admin && box.open)box.close()
+  render()
+})
+setInterval(()=>{if(!document.hidden&&!pending&&!box.open&&(model.user||model.admin||page===7))send('refresh')},120000)
+post('componentReady',{apiVersion:1})
+post('setFrameHeight',{height:790})
+</script></html>
