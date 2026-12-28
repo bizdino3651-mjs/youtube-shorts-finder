@@ -19,6 +19,7 @@ CHANNEL = re.compile(r"UC[A-Za-z0-9_-]{22}")
 SHOPPING = re.compile("추천템|애착템|꿀템|내돈내산|최애템|쇼핑|화장품|뷰티|립밤|왓츠인")
 MAX_CHANNELS = 450
 BATCH = 16
+FORMAT_BATCHES = 8  # up to 400 public videos per run, shared across all members
 FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
@@ -69,7 +70,7 @@ def _priority(rows, now):
                 + math.log10(1 + r[3]) + math.log10(1 + max(speed(r), 0))
                 + min(2, relative) - min(4, age / 7))
 
-    shorts = [r for r in rows if r[4] <= 180]
+    shorts = [r for r in rows if 0 < r[4] <= 180]
     picks = {}
     for row in sorted(shorts, key=score, reverse=True):
         picks.setdefault(row[2], row)
@@ -141,8 +142,78 @@ def _write(path, data):
             temp.unlink(missing_ok=True)
 
 
+def _video_format(item):
+    """Return measured length and a conservative classification, never a CSV placeholder."""
+    snippet = item.get("snippet") or {}
+    duration = (item.get("contentDetails") or {}).get("duration")
+    seconds = _seconds(duration) if isinstance(duration, str) else 0
+    if item.get("liveStreamingDetails") or snippet.get("liveBroadcastContent") in ("live", "upcoming"):
+        return seconds, "live"
+    if not seconds:
+        return 0, "unknown"
+    published = _date(snippet.get("publishedAt"))
+    if seconds > 180 or (seconds > 60 and published and published[:10] < "2024-10-15"):
+        return seconds, "regular"
+    # videos.list preserves aspect ratio with maxWidth/maxHeight. Thumbnail
+    # dimensions, search filters and duration alone do not identify Shorts.
+    player = item.get("player") or {}
+    w, h = _count(player.get("embedWidth")), _count(player.get("embedHeight"))
+    if not w or not h or (seconds > 60 and not published):
+        return seconds, "unknown"
+    return seconds, "short" if h >= w else "regular"
+
+
+def _formats(rows, key, previous, now, deadline):
+    """Recheck old placeholders without modifying the historical observations."""
+    today = now.date().isoformat()
+    cutoff = (now - timedelta(days=28)).date().isoformat()
+    retry = (now - timedelta(days=2)).date().isoformat()
+    formats, pending = {}, []
+    for row in rows:
+        vid = row[0]
+        if row[4] > 180 or not VIDEO_ID.fullmatch(vid):
+            continue
+        entry = previous.get(vid)
+        if (isinstance(entry, list) and len(entry) == 3 and isinstance(entry[2], str)
+                and cutoff < entry[2] <= today):
+            formats[vid] = entry
+            if entry[1] not in ("unknown", "live") or entry[2] > retry:
+                continue
+        pending.append(row)
+
+    def growth(row):
+        seconds = (datetime.fromisoformat(row[5]) - datetime.fromisoformat(row[6])).total_seconds()
+        return (row[3] - row[7]) / seconds if seconds > 0 else 0
+
+    # Interleave the three tabs so a partial backfill serves all sort orders.
+    ordered = zip(sorted(pending, key=growth, reverse=True),
+                  sorted(pending, key=lambda r: r[3], reverse=True),
+                  sorted(pending, key=lambda r: r[5], reverse=True))
+    ids = list(dict.fromkeys(r[0] for group in ordered for r in group))[:50 * FORMAT_BATCHES]
+    for start in range(0, len(ids), 50):
+        if time.monotonic() >= deadline:
+            break
+        batch = ids[start:start + 50]
+        try:
+            items = _fetch(key, "videos", id=",".join(batch), maxWidth=720, maxHeight=720,
+                           part="snippet,contentDetails,player,liveStreamingDetails",
+                           fields="items(id,snippet(publishedAt,liveBroadcastContent),contentDetails(duration),"
+                                  "player(embedWidth,embedHeight),liveStreamingDetails(actualStartTime,scheduledStartTime))")
+            found = {v["id"]: _video_format(v) for v in items if v.get("id") in batch}
+        except (ValueError, AttributeError, TypeError):
+            print("::warning::영상 형식 확인을 중단하고 기존 결과를 유지합니다.")
+            break
+        for vid in batch:
+            seconds, kind = found.get(vid, (0, "unknown"))
+            formats[vid] = [seconds, kind, today]
+    counts = {kind: sum(v[1] == kind for v in formats.values())
+              for kind in ("short", "regular", "live", "unknown")}
+    print(f"영상 형식 확인 {counts}")
+    return formats
+
+
 def update(rows, key, path="channel_stats.json", now=None):
-    """At most one legacy ID batch, one channel batch and two requests per channel."""
+    """Bound channel snapshots and batched video checks to the same deadline."""
     deadline = time.monotonic() + 150
     now = (now or datetime.now(KST)).astimezone(KST)
     path = Path(path)
@@ -191,7 +262,8 @@ def update(rows, key, path="channel_stats.json", now=None):
         if updated < len(targets):
             print("::warning::일부 채널 정보를 갱신하지 못해 이전 기록을 유지합니다.")
     keep = sorted(channels, key=lambda c: channels[c]["stamp"], reverse=True)[:MAX_CHANNELS]
-    result = {"channels": {cid: channels[cid] for cid in keep}, "map": mapped}
+    formats = _formats(rows, key, old.get("formats", {}), now, deadline)
+    result = {"channels": {cid: channels[cid] for cid in keep}, "map": mapped, "formats": formats}
     if result != old and (old or mapped or keep):
         _write(path, result)
     print(f"채널 개요 갱신 {updated}개, 보유 {len(keep)}개")

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from channel_stats import KST, _avatar, update
+from channel_stats import FORMAT_BATCHES, KST, _avatar, _formats, _video_format, update
 
 
 def archive(i, legacy=False):
@@ -25,6 +25,10 @@ def fake(key, endpoint, **options):
         return [{"contentDetails": {"videoId": f"{int(options['playlistId'][2:]):09d}{i:02d}"}} for i in range(1,5)]
     if endpoint == "videos" and options["part"] == "snippet":
         return [dict(id=v, snippet={"channelId": f"UC{int(v):022d}"}) for v in options["id"].split(",")]
+    if endpoint == "videos" and "player" in options["part"]:
+        return [dict(id=v, snippet=dict(publishedAt="2026-12-10T00:01:02Z"),
+                     player=dict(embedWidth="405", embedHeight="720"), contentDetails=dict(duration="PT26S"))
+                for v in options["id"].split(",")]
     if endpoint == "videos":
         return [dict(id=v, snippet=dict(title="영상", channelId=f"UC{int(v[:9]):022d}",
                                          publishedAt=f"2026-11-{v[-2:]}T22:00:00Z"),
@@ -45,7 +49,9 @@ class ChannelSnapshots(unittest.TestCase):
     def test_safe_ordered_content_and_budget(self, fetch):
         rows = [archive(i, True) for i in range(80)]
         data = update(rows, "secret-value", self.path, self.now)
-        self.assertEqual(fetch.call_count, 34)
+        self.assertEqual(fetch.call_count, 34 + 2)
+        self.assertEqual(len(data["formats"]), 80)
+        self.assertEqual(data["formats"][rows[0][0]], [26, "short", "2026-12-21"])
         self.assertEqual(len(data["channels"]), 16)
         self.assertEqual(len(data["map"]), 50)
         first = data["channels"][data["map"][rows[-1][0]]]
@@ -61,6 +67,41 @@ class ChannelSnapshots(unittest.TestCase):
         self.assertEqual(json.loads(self.path.read_text(encoding="utf8")), data)
         another = update(rows, "unused", self.path, self.now + timedelta(hours=1))
         self.assertEqual(len(another["channels"]), 32)
+
+    def test_shorts_require_actual_duration_and_aspect(self):
+        def video(length, width=405, height=720, date="2024-10-15", live="none", **extra):
+            return _video_format(dict(contentDetails={"duration": length},
+                                      snippet=dict(publishedAt=date+"T00:00:00Z", liveBroadcastContent=live),
+                                      player=dict(embedWidth=width, embedHeight=height), **extra))
+        self.assertEqual(video("PT0S"), (0, "unknown"))
+        self.assertEqual(video("PT16S"), (16, "short"))
+        self.assertEqual(video("PT3M", 720, 720), (180, "short"))
+        self.assertEqual(video("PT3M1S"), (181, "regular"))
+        self.assertEqual(video("PT30S", 720, 405), (30, "regular"))
+        self.assertEqual(video("PT1M", date="2024-10-14"), (60, "short"))
+        self.assertEqual(video("PT61S", date="2024-10-14"), (61, "regular"))
+        self.assertEqual(video("PT30S", None, 0), (30, "unknown"))
+        self.assertEqual(video("PT30S", live="live"), (30, "live"))
+        self.assertEqual(video("P0D", live="upcoming"), (0, "live"))
+        self.assertEqual(video("PT30S", liveStreamingDetails={"actualStartTime": "x"}), (30, "live"))
+
+    @patch("channel_stats._fetch", side_effect=fake)
+    def test_recheck_legacy_duration_with_bounded_calls(self, fetch):
+        rows = [archive(i) for i in range(900)]
+        rows[0][4] = 0
+        rows[0][3] = 9_000_000
+        rows[1][4] = 361
+        result = _formats(rows, "unused", {}, self.now, float("inf"))
+        self.assertEqual(fetch.call_count, FORMAT_BATCHES)
+        self.assertEqual(len(result), FORMAT_BATCHES * 50)
+        self.assertEqual(result[rows[0][0]][:2], [26, "short"])
+        self.assertNotIn(rows[1][0], result)
+        self.assertEqual(rows[0][4], 0)
+        for call in fetch.call_args_list:
+            self.assertEqual(call.kwargs["maxWidth"], call.kwargs["maxHeight"])
+            self.assertLessEqual(len(call.kwargs["id"].split(",")), 50)
+        fetch.side_effect = ValueError()
+        self.assertEqual(_formats(rows, "unused", result, self.now, float("inf")), result)
 
     @patch("channel_stats._fetch", side_effect=fake)
     def test_reuse_failures_and_expiry(self, fetch):
