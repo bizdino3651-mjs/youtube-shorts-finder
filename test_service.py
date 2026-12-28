@@ -201,6 +201,23 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.db.status(self.name)["state"], "pending")
         self.assertEqual(self.db.payments(), [])
 
+    def test_saved_channel_and_read_alerts_belong_to_member(self):
+        self.order()
+        ticket = self.model(self.member)["payment"]["id"]
+        self.event(self.admin, "confirm", pid=ticket)
+        self.event(self.member, "mark", kind="c", val=PRIVATE[2], vid=PRIVATE[0])
+        self.assertEqual(self.model(self.member)["watch_ids"], {PRIVATE[2]: PRIVATE[14]})
+        tokens = [PRIVATE[0]+":new", PRIVATE[0]+":20261228"]
+        self.event(self.member, "read_news", tokens=tokens)
+        self.event(self.member, "read_news", tokens=tokens)
+        self.assertCountEqual(self.model(self.member)["news_read"], tokens)
+        self.assertEqual(self.model(self.admin)["news_read"], [])
+        self.assertNotIn("news_read", self.model(self.public))
+        self.event(self.public, "read_news", False, tokens=tokens)
+        self.event(self.member, "read_news", False, tokens=["invalid"])
+        self.event(self.member, "mark", kind="c", val=PRIVATE[2])
+        self.assertEqual(self.model(self.member)["watch_ids"], {})
+
     def test_approval_pending_payment_and_rejection(self):
         pid = self.order()
         self.assert_limited(self.member)

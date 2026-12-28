@@ -1,4 +1,5 @@
 import csv
+from datetime import datetime, timedelta
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,54 @@ import shortdata as d
 
 
 class TestData(unittest.TestCase):
+    def test_day_growth_uses_nearest_measurement_before_chart_sampling(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "shorts_history.csv"
+            start = datetime(2026, 12, 25, 2)
+            with path.open("w", encoding="utf8", newline="") as out:
+                writer = csv.writer(out)
+                writer.writerow("timestamp,keyword,video_id,title,channel_title,view_count,duration_sec".split(","))
+                for hour in reversed(range(49)):
+                    writer.writerow([start+timedelta(hours=hour), "", "0123456789A", "쇼츠", "채널", hour**2, 15])
+            growth, timeline = {}, {}
+            self.assertEqual(d.load_catalog(path, timeline=timeline, growth=growth), d.load(path))
+            self.assertEqual(len(timeline["0123456789A"]), 30)
+            self.assertNotIn("2026-12-26 11:00:00", [stamp for stamp, _ in timeline["0123456789A"]])
+            self.assertEqual(growth, {"0123456789A": [48**2 - 24**2, "2026-12-26 11:00:00", "2026-12-27 11:00:00"]})
+
+    def test_day_growth_gaps_freshness_and_month_boundary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "shorts_history.csv"
+            jan = path.parent / "history" / "shorts_2027-01.csv"
+            jan.parent.mkdir()
+            latest = datetime(2027, 1, 1, 7)
+            with path.open("w", encoding="utf8", newline="") as old, jan.open("w", encoding="utf8", newline="") as new:
+                prev, current = csv.writer(old), csv.writer(new)
+                for w in (prev, current):
+                    w.writerow("timestamp,keyword,video_id,title,channel_title,view_count,duration_sec".split(","))
+                for key, age, gap, views in (
+                    ("A", 0, 22 * 3600, 500), ("B", 6 * 3600, 26 * 3600, 90),
+                    ("C", 0, 24 * 3600, 100), ("D", 0, 22 * 3600 - 1, 600),
+                    ("E", 0, 26 * 3600 + 1, 700), ("F", 6 * 3600 + 1, 24 * 3600, 800),
+                    ("G", 0, None, 900),
+                ):
+                    end = latest - timedelta(seconds=age)
+                    video = ["", "0123456789"+key, "영상", "채널"]
+                    if gap:
+                        prev.writerow([end - timedelta(seconds=gap), *video, 100, 15])
+                    current.writerow([end, *video, views, 15])
+            growth, timeline = {}, {}
+            d.load_catalog(path, timeline=timeline, growth=growth)
+            self.assertEqual(timeline, {})
+            self.assertEqual(growth, {
+                "0123456789A": [400, "2026-12-31 18:00:00", "2027-01-01 16:00:00"],
+                "0123456789B": [-10, "2026-12-31 08:00:00", "2027-01-01 10:00:00"],
+                "0123456789C": [0, "2026-12-31 16:00:00", "2027-01-01 16:00:00"],
+            })
+            standalone = {}
+            d.load_catalog(path, growth=standalone)
+            self.assertEqual(standalone, growth)
+
     def test_chart_uses_only_observed_points_in_order(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "shorts_history.csv"

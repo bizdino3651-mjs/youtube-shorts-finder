@@ -92,3 +92,50 @@ function verifyTrending() {
   console.log('Trending: verified Shorts, duration boundaries, rechecks, 3 sorts, pagination, mode switches and playback links OK')
 }
 verifyTrending()
+
+function verifyDaily(){
+  let seq=0
+  const stamp='2026-12-28 17:00:00'
+  const inputs=[[10000,1000000,10000],[10001,4000000,12000],[null,1200000,0],[100,999999,-23],[500,2000000,null],[30,1000000,70000]]
+  const items=inputs.map(([sub,v,change],i)=>[rows[i][0],`강아지 산책 ${i}`,'채널 '+i,v,30,stamp,'2026-11-12 19:00:00',v-100,'강아지',sub,i===0?'2026-12-28T00:00:00Z':'2026-10-12T00:00:00Z',0,0,'KR','UC'+i])
+  const formats=Object.fromEntries(items.map((r,i)=>[r[0],[30,i===5?'regular':'short']]))
+  const growth24=Object.fromEntries(items.flatMap((r,i)=>inputs[i][2]===null?[]:[[r[0],[inputs[i][2],'2026-12-27 17:05:00',stamp]]]))
+  const update=fields=>{
+    m={...m,nonce:'fresh'+(++seq),...fields}
+    wnd.message({source:wnd,origin:context.location.origin,data:{type:'streamlit:render',args:{model:m}}})
+  }
+  update({active:true,admin:false,user:{name:'test',state:'approved',active:true},server_time:Date.parse('2026-12-28T17:03:00+09:00')/1000,
+    saved:[],marks:{k:['산책'],c:['채널 0','채널 3','채널 1']},video_formats:formats,growth24,rows:items,count:items.length,latest:stamp})
+  const html=()=>els.main.innerHTML
+  const ids=()=>Array.from(html().matchAll(/youtube\.com\/shorts\/([\w-]{11})"/g),m=>m[1])
+  runner('go(0)')
+  assert(html().includes('작은 채널 100만+')&&html().includes('관심 채널 알림')&&html().includes('pickReason'))
+  runner("finderViews.focus(1)")
+  assert.deepStrictEqual(ids(),[items[4][0],items[0][0]])
+  runner("finderViews.focus(2)")
+  assert.deepStrictEqual(ids(),[items[1][0],items[0][0]])
+  assert(html().includes('12-27 17:05')&&html().includes('1.2만회'))
+  runner("analyze(0)")
+  assert(els.box.innerHTML.includes('약 24시간 조회수 변화'))
+  runner("plan(0)")
+  assert(els.box.innerHTML.includes('추천 제목')&&els.box.innerHTML.includes('첫 3초 대사'))
+  runner("go(6)")
+  assert.equal(runner("unread.length"),2)
+  runner("newsFilter(1)")
+  assert(html().includes('강아지 산책 0')&&!html().includes('강아지 산책 1'))
+  runner("newsFilter(2)")
+  assert(html().includes('강아지 산책 1')&&html().includes('강아지 산책 0'))
+  let payload
+  wnd.postMessage=e=>payload=e.value
+  runner('readNews()')
+  assert.equal(payload.op,'read_news')
+  assert.equal(payload.tokens.length,3)
+  update({news_read:payload.tokens})
+  assert.equal(runner('unread.length'),0)
+  update({marks:{c:[],k:[]},news_read:[],growth24:{}})
+  runner("finderViews.focus(2)")
+  assert(html().includes('비교할 영상이 아직 없어요')&&!ids().length)
+  assert.equal(runner('notices.length'),0)
+  console.log('Daily picks, inclusive 10k/1M boundaries, real 24h growth, alerts, read status and plans OK')
+}
+verifyDaily()

@@ -717,6 +717,48 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 @media(min-width:981px) and (max-width:1220px){:root{--side:224px;--pad:32px}}
 @media(min-width:610px) and (max-width:760px){.trio.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
+.jumpBar{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px;margin-top:15px}
+.jumpBar button{background:#fff;border:1px solid #e4e5ef;border-radius:15px;padding:14px;display:flex;align-items:center;text-align:left;gap:11px;min-width:0;transition:border-color .15s,box-shadow .15s}
+.jumpBar button:hover{border-color:#ab9bfd;box-shadow:0 4px 14px #422aa010}
+.jumpBar i{display:grid;place-items:center;width:37px;height:37px;flex-shrink:0;border-radius:11px;color:#6141e7;background:#f0edff}
+.jumpBar button:nth-child(2) i{color:#068372;background:#e1f8f1}
+.jumpBar button:nth-child(3) i{color:#b76411;background:#fff3dd}
+.jumpBar strong,.jumpBar small{display:block;word-break:keep-all}
+.jumpBar strong{font-size:15px;font-weight:780;color:#24243c;line-height:1.35}
+.jumpBar small{margin-top:4px;font-size:12px;color:#666b84;line-height:1.45}
+.jumpBar b{display:flex;align-items:center;white-space:nowrap;font-size:13px;margin-left:auto;color:#5c43d1}
+.jumpBar b svg{width:15px}
+.pickReason{font-size:12px;font-weight:700;line-height:1.55;padding:0 14px 9px;word-break:keep-all;color:#5945c8}
+.pickReason svg{width:13px;height:13px;vertical-align:-2px;margin-right:5px}
+.bell{position:relative;flex:none}
+.bell b{position:absolute;right:-5px;top:-2px;padding:2px 5px;background:#6646eb;border:2px solid #fff;color:#fff;border-radius:20px;font:700 10px Arial}
+.noticeHead{padding:22px;margin-bottom:15px}
+.noticeHead h2{display:flex;align-items:center;gap:12px}
+.noticeHead em{color:#6543d1;font-size:13px;font-style:normal}
+.noticeHead p,.newsTags span{color:#687088;font-size:13px;line-height:1.65}
+.noticeHead p{margin:12px 0}
+.noticeTabs,.newsTags{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.newsTags{margin:0 0 7px 2px}
+.newsTags b{background:#eeeafe;color:#5a41cd;padding:4px 9px;border-radius:7px;font-size:12px}
+.newsTags b.surge{background:#dcf8f1;color:#067964}
+.newsTags i{width:7px;height:7px;border-radius:100%;background:#6644ed}
+.bulletin{margin:20px 0}
+.videoFacts .measured{color:#067964;font-weight:700}
+@media(max-width:1200px){
+  .jumpBar button{gap:8px;padding:12px}.jumpBar small{font-size:11.5px}.jumpBar i{width:30px;height:30px}
+  .jumpBar strong{font-size:14px}.jumpBar b{font-size:12px}
+}
+@media(max-width:960px){
+  .jumpBar button{flex-wrap:wrap;gap:6px}.jumpBar i{display:none}.jumpBar small{display:none}.jumpBar{gap:7px;grid-template-columns:1.15fr 1fr 1fr}
+}
+@media(max-width:630px){
+  .jumpBar{margin-top:10px}.jumpBar button{padding:10px 6px;flex-direction:column;justify-content:center;text-align:center;border-radius:10px;gap:4px}
+  .jumpBar strong{font-size:12.5px}.jumpBar b{margin:0;height:16px}.jumpBar b svg{width:12px}
+  .noticeHead{padding:15px}.noticeHead .row{flex-wrap:wrap}.noticeHead h2{font-size:18px}
+  .noticeTabs{gap:6px}.noticeTabs .chip{font-size:12px;padding:7px 10px}
+  .pickReason{padding:0 10px 9px;font-size:11.5px}
+  .headerInner .bell{width:26px;padding:3px}
+}
 </style>
 <div id="pageScroll" tabindex="0" role="region" aria-label="숏파 페이지">
 <aside><button class="logo" id="wordmark" aria-label="숏파 홈" onclick="go(0)"></button>
@@ -784,6 +826,83 @@ const date=s=>Date.parse(s.replace(' ','T')+'+09:00')
 const kst=s=>s?new Date(s*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'없음'
 const won=amount=>Number.isSafeInteger(amount)&&amount>=0?amount.toLocaleString('ko-KR')+'원':'금액 확인 중'
 const stateName=s=>({pending:'승인 대기',approved:'승인 완료',suspended:'이용 정지',confirmed:'결제 승인',rejected:'반려'})[s]||'미신청'
+function breakout(a){
+  return isShort(a)&&Number.isInteger(a.sub)&&a.sub>=0&&a.sub<=10000&&a.v>=1000000
+}
+function dayLabel(a){
+  return a.day==null?'비교 기록 수집 중':(a.day>0?'+':'')+num(a.day)+'회'
+}
+function daySpan(a){
+  const pair=model.growth24?.[a.id]
+  return pair?`${pair[1].slice(5,16)} → ${pair[2].slice(5,16)} KST`:''
+}
+function isSurge(a){return a.day!=null&&a.day>=(model.spike_threshold||10000)}
+function rankPicks(){
+  const today=Math.floor((serverNow()+9*3600)/86400)
+  const terms=mem.k.slice(0,20).map(s=>s.trim().toLowerCase()).filter(Boolean)
+  const channels=new Set(mem.c)
+  for(const a of data){
+    const affinity=channels.has(a.c)||terms.some(term=>a.text.includes(term))
+    let spin=today
+    for(const ch of a.id)spin=Math.imul(spin^ch.charCodeAt(0),16777619)
+    const lift=a.sub>0?Math.min(3,Math.log10(1+a.v/a.sub)):0
+    const momentum=a.day>0?1+Math.log10(1+a.day):0
+    const recentPost=a.pub&&Date.parse(a.pub)>(serverNow()-7*86400)*1000
+    a.pickScore=a.rank+lift+momentum+2*!!affinity+2*!!recentPost+2*breakout(a)+
+      2*isShort(a)+(spin>>>0)/2147483648
+    a.reason=isSurge(a)?'24시간 급상승':breakout(a)?'작은 채널 100만 돌파':affinity?'저장한 관심사와 일치':
+      a.day>0?'최근 하루 조회수 상승':a.sub>0&&a.v/a.sub>=10?'구독자 수의 '+num(Math.floor(a.v/a.sub))+'배 조회':
+      recentPost?'최근 7일에 올라온 영상':a.n>=3&&a.med>0&&a.v/a.med>=2?'채널 중앙값의 '+num(Math.floor(a.v/a.med))+'배 조회':'조회수 '+num(a.v)+'회'
+  }
+}
+let notices=[],unread=[],newsMode=0
+function collectNews(){
+  notices=[];unread=[]
+  if(!auth||!mem.c.length)return
+  const follows=new Set(mem.c.slice(0,20)), read=new Set(model.news_read||[]), now=serverNow()*1000
+  const ids=new Map(Object.entries(model.watched||{}).map(([id,name])=>[name,id]))
+  for(const a of data){
+    const cid=observedChannel(a)
+    if(!(cid&&model.watched?.[cid])&&(!follows.has(a.c)||ids.has(a.c)&&cid&&ids.get(a.c)!==cid))continue
+    const pub=Date.parse(a.pub), fresh=pub<=now&&pub>=now-7*864e5, hot=isSurge(a)
+    if(!fresh&&!hot)continue
+    const tokens=[]
+    if(fresh)tokens.push(a.id+':new')
+    if(hot)tokens.push(a.id+':'+model.growth24[a.id][2].slice(0,10).replaceAll('-',''))
+    const unseen=tokens.filter(t=>!read.has(t))
+    notices.push({a,fresh,hot,unseen,time:Math.max(fresh?pub:0,hot?date(model.growth24[a.id][2]):0)})
+  }
+  notices.sort((x,y)=>Number(!!y.unseen.length)-Number(!!x.unseen.length)||y.time-x.time)
+  unread=notices.filter(n=>n.unseen.length)
+}
+function readNews(){
+  const tokens=unread.flatMap(n=>n.unseen).slice(0,500)
+  if(tokens.length)send('read_news',{tokens})
+}
+function newsFilter(n){newsMode=n;limit=12;render()}
+function newsBoard(){
+  const rows=notices.filter(n=>!newsMode||(newsMode===1?n.fresh:newsMode===2?n.hot:n.unseen.length))
+  const actions=unread.length?`<button class="pill" onclick="readNews()">${unread.length>250?'알림 읽음 처리':'모두 읽음'}</button>`:''
+  return `<section class="panel noticeHead"><div class="row"><h2>저장한 채널 소식 <em>${unread.length}개 안 읽음</em></h2><div class="flex">${actions}<button class="pill" onclick="send('refresh')">새로고침</button></div></div>
+    <p>최근 저장한 채널 20개 · 최근 7일 새 영상과 약 24시간 동안 조회수가 1만 회 이상 늘어난 영상입니다.</p>
+    <div class="noticeTabs">${['전체','새 영상','급상승','안 읽음'].map((t,j)=>`<button class="chip ${newsMode===j?'on':''}" aria-pressed="${newsMode===j}" onclick="newsFilter(${j})">${t}</button>`).join('')}</div></section>
+    ${rows.slice(0,limit).map(({a,fresh,hot,unseen})=>`<div class="bulletin"><div class="newsTags">
+      ${unseen.length?'<i aria-label="안 읽음"></i>':''}${fresh?`<b>새 영상</b><span>${esc(dateMark(a.pub))} 게시</span>`:''}
+      ${hot?`<b class="surge" title="${esc(daySpan(a))}">24시간 ${dayLabel(a)}</b>`:''}</div>${card(a)}</div>`).join('')}
+    ${rows.length>limit?'<button class="chip more" onclick="limit+=12;render()">더 보기</button>':''}
+    ${rows.length?'':`<div class="panel empty">${!mem.c.length?'관심 있는 영상의 분석 화면에서 채널을 저장하세요.':newsMode===3?'안 읽은 알림이 없습니다.':'이 조건에 맞는 새 소식이 아직 없습니다.'}<br><br><button class="act" onclick="go(1)">채널 발굴</button></div>`}
+    <p class="guideNote">수집된 영상 기준입니다. ${model.watch_stamp?'채널 업로드 확인 '+esc(model.watch_stamp.slice(5,16))+' KST · ':''}채널 ID가 확인되면 최근 공개 영상도 최대 10개까지 추가 확인합니다.</p>`
+}
+function todayTools(){
+  if(!auth)return ''
+  const small=data.filter(breakout).length
+  const rising=data.filter(a=>isShort(a)&&a.day>0).length
+  return `<div class="jumpBar" aria-label="빠른 탐색">
+    <button onclick="finderViews.focus(1)"><i>${icon(1)}</i><span><strong>작은 채널 100만+</strong><small>구독자 1만 이하 · 조회수 100만 이상</small></span><b>${small.toLocaleString('ko-KR')}개 ${icon(12)}</b></button>
+    <button onclick="finderViews.focus(2)"><i>${icon(3)}</i><span><strong>24시간 급상승</strong><small>${rising?'최근 하루 조회수 증가순':'비교 기록 수집 중'}</small></span><b>${rising?rising.toLocaleString('ko-KR')+'개':''} ${icon(12)}</b></button>
+    <button onclick="go(6)"><i>${icon(6)}</i><span><strong>관심 채널 알림</strong><small>${mem.c.length?'새 영상 · 24시간 급상승':'채널을 저장하고 소식을 받으세요'}</small></span><b>${unread.length?unread.length+'개':''} ${icon(12)}</b></button>
+  </div>`
+}
 function mapRow([id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,channelId]){
   const check=model.video_formats?.[id]
   const measured=Number.isInteger(check?.[0])&&check[0]>0
@@ -792,6 +911,7 @@ function mapRow([id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,chan
   if(!Number.isInteger(d)||d<0)d=0
   let days=(date(last)-date(first))/864e5, speed=days>0?(v-old)/days:null
   let a={id,t,c,v,d,kind,last,first,old,k,sub,pub,likes,comments,country,channelId,i:all.length,speed,text:(t+' '+c+' '+k).toLowerCase(),n:1,med:v}
+  a.day=model.growth24?.[id]?.[0]??null
   all.push(a)
   return a
 }
@@ -806,6 +926,8 @@ function ingest(m){
     mapRow([s.video_id,s.title,s.channel_title,s.view_count,0,s.timestamp,s.timestamp,s.view_count,s.keyword,null,'',s.like_count,s.comment_count,'',''])
   }
 for(let g of groups.values()){let vs=g.map(a=>a.v).sort((a,b)=>a-b),med=(vs[Math.floor((vs.length-1)/2)]+vs[Math.floor(vs.length/2)])/2;for(let a of g){a.med=med;a.n=auth?g.length:0;a.rank=(shortCandidate(a)?1.5:0)+(/[가-힣]/.test(a.t)?3:0)+(/추천템|애착템|꿀템|내돈내산|최애템|쇼핑|화장품|뷰티|립밤|왓츠인/.test(a.t)?2:0)+Math.log10(1+a.v)+Math.log10(1+Math.max(0,a.speed||0))+(g.length>=3?Math.min(2,Math.log10((a.v+1)/(med+1))):0)-Math.min(4,(recent-date(a.last))/864e5/7)}}
+  if(auth)rankPicks()
+  collectNews()
 }
 function post(type,extra={}){window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...extra},location.origin)}
 function toast(msg,wait=3600){
@@ -826,7 +948,7 @@ function go(n){
   if(!model.user&&!model.admin)return
   if(n!==8)memberTerms.clear()
   if(box.open)box.close()
-  page=n;pickOffset=cat=mode=0;limit=12;resetDiscover();document.body.classList.remove('open');$('pageScroll').scrollTop=0;render()
+  page=n;newsMode=pickOffset=cat=mode=0;limit=12;resetDiscover();document.body.classList.remove('open');$('pageScroll').scrollTop=0;render()
 }
 function requireMember(){
   if(auth)return true
@@ -838,7 +960,7 @@ function save(i,type){
   if(!requireMember())return
   let a=all[i];if(!a)return
   if(type==='v')send('favorite',{vid:a.id})
-  else send('mark',{kind:'c',val:a.c})
+  else send('mark',{kind:'c',val:a.c,vid:a.id})
 }
 function saveKeyword(s){if(requireMember())send('mark',{kind:'k',val:s})}
 function chan(i){if(requireMember())openChannel(all[i].c)}
@@ -862,7 +984,7 @@ function planTopic(a){
 }
 // Original shoot ideas inferred from public text only. No video or audio analysis.
 function makePlan(a){
-  const clean=value=>String(value||'').replace(/https?:\/\/\S+|[#@](?:shorts?|쇼츠|릴스)\b/gi,' ').replace(/[^가-힣a-zA-Z0-9' ]+/g,' ').replace(/\s+/g,' ').trim()
+  const clean=value=>String(value||'').replace(/https?:\/\/\S+|<[^>]*>|[#@](?:shorts?|쇼츠|릴스)(?![가-힣a-z0-9])/gi,' ').replace(/[^가-힣a-zA-Z0-9' ]+/g,' ').replace(/\s+/g,' ').trim()
   const title=clean(a.t), keyword=clean(String(a.k||'').split('|')[0])
   const kinds=[
     ['pet',/강아지|고양이|댕댕|냥이|반려동물|시바견|햄스터|토끼|앵무새|puppy|kitten|\b(cat|dog)s?\b/i],
@@ -871,17 +993,21 @@ function makePlan(a){
     ['food',/레시피|요리|먹방|맛집|간식|김밥|라면|떡볶이|파스타|김치|케이크|디저트|쿠키|recipe|mukbang/i],
     ['style',/공항패션|착장|코디|옷장|패션|데일리룩|가방|운동화|재킷|귀걸이|스카프|목도리|ootd/i],
     ['pen',/볼펜|만년필|형광펜|필기구/],
+    ['sport',/축구|야구|농구|배구|스키|스케이트|골프|테니스|배드민턴|탁구|러닝|달리기/],
     ['shop',/쇼핑|다이소|올리브영|추천템|최애템|꿀템|찐템|애착템|내돈내산|구매|왓츠인|살림|언박싱|하울|unboxing/i],
+    ['drama',/드라마|명장면|멜로|로맨스|사극|영화|kdrama/i],
     ['joke',/예능|개그|코미디|웃음|웃긴|빵터|상황극|드립|몰카|ㅋㅋ|밈|meme/i],
     ['stage',/직캠|안무|댄스|무대|챌린지|콘서트|엔딩요정|음악|노래|라이브|아이돌|fancam|dance|kpop/i],
     ['star',/장원영|안유진|카리나|김지원|이시안|주현영|제니|윈터|지수|연예인|배우|에스파|아이브|여돌|aespa|karina/i],
     ['tip',/꿀팁|노하우|사용법|하는 법|하는법|정리법|단축키|설정|튜토리얼|방법|tutorial/i]
   ]
-  const kind=[title,keyword,clean(a.c)].map(s=>kinds.find(([,re])=>re.test(s))?.[0]).find(Boolean)
+  const kind=[title,keyword].map(s=>kinds.find(([,re])=>re.test(s))?.[0]).find(Boolean)
   const term=(re,alt)=>title.match(re)?.[0]||keyword.match(re)?.[0]||alt
   const subject=planTopic(a)
-  const plan=(theme,hook,first,middle,last,ending)=>({
-    theme,hook,scenes:[
+  const topic=term(/축구|농구|야구|배구|골프|스키|스케이트|테니스|배드민턴|탁구|러닝|달리기|캠핑|여행|자동차|자전거|등산|스마트폰|아이폰|갤럭시|스마트워치|엑셀|정리법|단축키|게임|사진|그림|뜨개질|종이접기/,
+    (keyword+' '+title).split(' ').find(w=>/^(?:[가-힣]{2,8}|[A-Za-z]{3,10})$/.test(w)&&!/^(shorts?|쇼츠|추천|영상|이것|진짜|무조건|이렇게|하는|방법|보면|이유|꿀팁)$/i.test(w))||'오늘의 장면')
+  const plan=(focus,theme,hook,first,middle,last,ending)=>({
+    focus,kind,theme,hook,scenes:[
       {time:'0–3초',title:'첫 장면',body:first},
       {time:'3–13초',title:'전개',body:middle},
       {time:'13–20초',title:'마무리',body:last}
@@ -890,7 +1016,7 @@ function makePlan(a){
   switch(kind){
     case 'pet':{
       const pet=term(/강아지|고양이|시바견|햄스터|토끼|앵무새/,'우리 집 막내')
-      return plan('동물 더빙','분명히 자는 중입니다. 귀만 출근했어요.',
+      return plan(pet,'동물 더빙','자는 중입니다. 귀만 출근했어요.',
         '편히 쉬는 '+pet+' 모습을 직접 찍고 작은 숨소리를 살려요.',
         '귀가 움직이는 순간에 맞춰 “저 소리… 내 건가?”를 속삭이듯 더빙해요.',
         '다시 눈을 감는 컷에 “오늘은 귀만 근무해요”를 얹어요.',
@@ -898,20 +1024,20 @@ function makePlan(a){
     }
     case 'beauty':{
       const item=term(/립밤|틴트|립스틱|블러셔|파운데이션|쿠션|섀도우|립글로스|선크림|아이브로우/,'이 화장품')
-      return plan('뷰티 비교',item+', 어느 쪽에 발랐을까요?',
+      return plan(item,'뷰티 비교',item+', 어디에 발랐을까요?',
         '손등에 한쪽만 바른 뒤 두 구역에 A와 B를 표시해요.',
         '빛과 노출을 고정하고 손을 천천히 기울여 색과 광택을 보여줘요.',
         '바른 쪽에 동그라미를 그린 뒤 제품명과 색상을 공개해요.',
         '제품을 화면 밖으로 빼며 처음의 손 각도를 맞춰요.')
     }
-    case 'scent':return plan('향수 블라인드 테스트','이 향, 출근길과 첫 데이트 중 어디에 어울릴까요?',
+    case 'scent':return plan('향수','향수 블라인드 테스트','이 향, 출근용일까 데이트용일까?',
       '상표를 가린 시향지와 두 가지 상황을 나란히 보여줘요.',
       '직접 맡은 첫인상과 10분 뒤의 잔향을 각각 한 단어로 적어요.',
       '두 상황 중 하나를 고르고 향수병과 선택 이유를 공개해요.',
       '시향지로 렌즈를 가렸다가 첫 컷으로 이어요.')
     case 'food':{
       const food=term(/김밥|라면|떡볶이|파스타|김치|케이크|디저트|쿠키/,'이 메뉴')
-      return plan('한입 리뷰',food+', 소리만 듣고 맞힐 수 있을까요?',
+      return plan(food,'한입 리뷰','첫입 소리로 메뉴를 맞혀 보세요.',
         '음식은 숨기고 첫입 소리만 들려줘요.',
         '직접 찍은 재료와 단면을 차례로 확대해 단서를 하나씩 건네요.',
         '접시 전체를 공개하고 직접 느낀 식감을 한마디로 남겨요.',
@@ -919,49 +1045,60 @@ function makePlan(a){
     }
     case 'style':{
       const piece=term(/가방|운동화|재킷|귀걸이|스카프|목도리/,'포인트')
-      return plan('스타일 실험',piece+' 하나만 바꾸면 어디까지 달라질까?',
+      return plan(piece==='포인트'?'데일리룩':piece,'스타일 실험',piece+' 하나로 분위기가 바뀔까?',
         '같은 자세로 찍은 두 코디를 반씩 나란히 붙여요.',
         '배경과 옷은 그대로 두고 '+piece+'만 바꾸는 과정을 손동작으로 연결해요.',
         '전신 컷에 A와 B를 붙이고 내 선택과 이유를 짧게 말해요.',
         '양쪽 포즈가 처음과 같아지는 순간에 끊어요.')
     }
-    case 'pen':return plan('문구 실험','필기하고 바로 문지르면 어떻게 될까요?',
+    case 'pen':return plan(term(/볼펜|만년필|형광펜/,'필기구'),'문구 실험','쓴 지 1초, 바로 문질러 볼게요.',
       '펜 두 자루의 상표를 가리고 같은 종이에 A와 B를 적어요.',
       '똑같은 단어를 쓰고 각각 1초 뒤에 휴지로 한 번씩 밀어요.',
       '휴지와 종이를 가까이 보여준 뒤 펜 이름을 공개해요.',
       '새 종이를 덮으며 처음의 두 펜을 다시 놓아요.')
+    case 'sport':return plan(topic,'동작 관찰','첫발이 어디로 갈까요?',
+      '직접 촬영한 '+topic+' 연습 영상에서 발이 지면을 떠나기 직전에 멈춰요.',
+      '다음 발이 닿을 곳에 A와 B를 표시하고, 직전의 시선과 어깨 방향을 다시 보여줘요.',
+      '원래 속도로 재생하고 발이 닿은 지점을 표시해요.',
+      '발이 닿는 순간의 소리를 첫 컷에 겹쳐요.')
     case 'shop':{
       const shop=term(/다이소|올리브영/,'')
-      return plan('쇼핑 실험',(shop?shop+' ':'')+'이거 하나로 몇 초나 아낄 수 있을까?',
+      const item=term(/청소기|밀폐용기|세제|거치대|정리함|텀블러|수세미|건조대|가위|집게|살림템/,'추천템')
+      return plan((shop?shop+' ':'')+item,'쇼핑 실험','맨손보다 얼마나 빠를까요?',
         '시간을 줄여줄 만한 제품을 골라 평소 손동작과 타이머를 보여줘요.',
         '같은 일을 맨손과 제품으로 한 번씩 하고 실제 걸린 시간을 나란히 놓아요.',
         '두 기록을 비교하고 직접 써 보니 불편했던 점도 짚어요.',
         '타이머를 0으로 돌리는 손을 첫 컷과 이어요.')
     }
-    case 'joke':return plan('1인 2역','“딱 5분만”을 서로 다르게 이해했다.',
+    case 'drama':return plan(term(/로맨스|사극|멜로|드라마|영화/,'드라마'),'반전 상황극','그 말, 나한테 한 거 아니었어?',
+      '문 너머로 “보고 싶었어”가 들릴 때 기대하는 내 표정을 먼저 보여줘요.',
+      '답장을 썼다 지우는 손을 찍고, 문이 열릴 때 화면을 조금씩 넓혀요.',
+      '상대가 반갑게 들어 올리는 택배 상자와 내 표정을 번갈아 보여줘요.',
+      '다시 문이 닫히는 소리를 첫 대사 바로 앞에 붙여요.')
+    case 'joke':return plan('약속 시간','1인 2역','너도 5분? 나도 5분!',
       '약속 장소에 도착한 역할로 “나 다 왔어”라고 말해요.',
       '반대쪽을 보고 “나도 5분!”이라고 답한 뒤 카메라를 천천히 뒤로 빼요.',
       '아직 이불 속인 모습을 드러내고 “일어나는 데 5분”을 작게 덧붙여요.',
       '휴대폰 진동으로 첫 대사를 다시 받아요.')
     case 'stage':{
       const who=term(/카리나|장원영|안유진|에스파|아이브|윈터|제니/,'')
-      return plan('무대 포인트', (who?who+' 무대에서 찾은 ':'')+'한 박자 차이, 보이세요?',
+      return plan(who?who+' 스타일 연습':'무대 연습','무대 포인트','한 박자 차이, 보이세요?',
         '직접 만든 손동작을 두 번 보여주고 A와 B를 붙여요.',
         '같은 동작에서 시선을 돌리는 박자만 달리해 천천히 재연해요.',
         '손뼉으로 박자를 짚으며 두 버전을 원래 속도로 비교해요.',
         '첫 박자 직전의 준비 자세로 끝내요.')
     }
-    case 'star':return plan('표정 연출',term(/장원영|안유진|카리나|김지원|이시안|주현영|제니|윈터|지수/,'스타')+' 느낌, 시선만 바꿔도 날까?',
+    case 'star':return plan(term(/장원영|안유진|카리나|김지원|이시안|주현영|제니|윈터|지수/,'스타')+' 느낌','표정 연출','시선만 바꿔도 느낌이 달라질까?',
       '정면과 옆을 보는 내 얼굴을 같은 크기로 나란히 보여줘요.',
       '표정은 그대로 둔 채 카메라를 보는 타이밍만 바꿔 두 번 촬영해요.',
       '가장 자연스러운 순간을 멈추고 시선이 향하는 곳을 표시해요.',
       '두 표정을 다시 나란히 놓고 표시를 지워요.')
-    case 'tip':return plan('방법 비교','평소 하던 순서, 딱 한 단계만 바꿔 볼게요.',
+    case 'tip':return plan(topic,'방법 비교','딱 한 단계만 바꿔 볼게요.',
       subject+'에서 손이 가장 많이 가는 단계를 확대해요.',
       '평소 방법과 단계를 바꾼 방법을 같은 속도로 나란히 보여줘요.',
       '결과를 비교하고 어느 상황에서 더 편했는지 짚어요.',
       '처음 멈췄던 동작으로 화면을 맞춰요.')
-    default:return plan('거꾸로 보는 과정','이 장면, 시작은 어땠을까요?',
+    default:return plan(topic,'거꾸로 보는 과정','이 장면, 시작은 어땠을까요?',
       subject+'에서 떠오른 소재로 직접 찍은 완성 장면을 먼저 보여줘요.',
       '완성 직전부터 준비 단계까지, 손동작이 바뀌는 지점마다 시간을 거슬러 올라가요.',
       '준비가 끝난 순간부터 마지막까지 세 컷으로 빠르게 다시 보여줘요.',
@@ -1084,6 +1221,7 @@ function analyze(i){
     ${uploadPattern(c)}
     <div class="videoFacts"><a class="insightSelected" target="_blank" rel="noopener" href="${esc(link(a))}">${icon(21)}<b>${esc(a.t)}</b>${icon(22)}</a>
       <p>첫 수집 ${num(a.old)}회　→　최근 ${num(a.v)}회${a.speed!=null?'　·　일평균 '+growth(a)+'회':'　·　증가량 집계 중'}</p>
+      ${a.day!=null?`<p class="measured">약 24시간 조회수 변화 ${dayLabel(a)}　·　${esc(daySpan(a))}</p>`:''}
       <p>${compare(a)}</p>
       ${a.pub?`<p>게시일 ${esc(dateMark(a.pub))}${a.likes!=null?' · 좋아요 '+num(a.likes)+'개':''}${a.comments!=null?' · 댓글 '+num(a.comments)+'개':''}</p>`:''}
     </div>
@@ -1091,13 +1229,34 @@ function analyze(i){
   if(!box.open)box.showModal()
   box.scrollTop=0
 }
+function planTitles({kind,focus:x},variant){
+  if(variant===1)return [x+' A와 B, 한 가지 차이를 찾으셨나요?',x+' 비교 실험, 같은 구도에 다른 한 컷',x+' 두 장면 중 내 선택은?']
+  if(variant===2)return [x+' 퀴즈, 첫 3초에 답이 보일까?',x+' 한 조각만 보고 맞히기',x+' 가까이서 놓친 힌트, 한 걸음 뒤의 정답']
+  switch(kind){
+    case 'pet':return [x+' 자는 척하다 귀에 들킨 순간',x+' 속마음 더빙, 오늘은 귀만 출근합니다',x+' 눈은 감았는데 귀는 왜 움직일까?']
+    case 'beauty':return [x+' 바른 쪽을 맞혀 보세요',x+' 반쪽 발색, 빛에 비춰 보니',x+' 손등 테스트, A와 B 중 어느 쪽일까?']
+    case 'scent':return ['출근길과 첫 데이트, 이 향수는 어느 쪽?', '이름 가리고 고른 향수 한 병','향수 첫인상과 10분 뒤의 차이']
+    case 'food':return ['첫입 소리만으로 맞힐 수 있을까?',x+' 한입, 소리부터 단면까지','마지막에 공개하는 오늘의 메뉴']
+    case 'style':return [x+' 하나로 완성하는 두 가지 코디',x+' 바꾸기 전후, 같은 포즈로 비교해 봤어요','오늘 입고 나갈 코디는 A일까 B일까?']
+    case 'pen':return [x+' 두 자루, 1초 뒤 번짐 비교',x+' 고를 때 휴지 한 장으로 보는 차이','같은 종이에 쓴 두 줄, 상표를 가려 봤어요']
+    case 'sport':return [x+' 첫발의 방향, 멈춘 화면으로 맞혀 보세요',x+' 다음 동작의 힌트는 어깨에 있을까?',x+' 한 걸음 전, A와 B 중 어디로 갈까?']
+    case 'shop':return [x+' 시간 재고 직접 써 보기',x+' vs 맨손, 타이머로 비교해 봤어요',x+' 실제로 얼마나 편할까?']
+    case 'drama':return ['문 너머 고백의 주인공은 누구?',x+' 한 장면처럼 설렜던 택배 오는 날','보고 싶었다는 말에 답장을 쓰다가']
+    case 'joke':return ['친구의 5분과 나의 5분','다 왔다던 친구가 아직 이불 속이라면?',x+' 5분 전, 너무 다른 두 사람']
+    case 'stage':return [x+', 한 박자 늦게 시선을 돌렸더니','같은 손동작에 시선만 바꿔 본 두 컷',x+' 포인트 찾기, 박수에 맞춰 보세요']
+    case 'star':return [x+', 눈빛만으로 내볼 수 있을까?','정면과 옆모습 사이, 카메라를 보는 순간','시선 타이밍으로 바뀌는 표정 연습']
+    case 'tip':return [x+' 순서를 한 단계만 바꿔 봤어요',x+' 두 가지 방법을 같은 속도로 비교하기',x+' 시작 전에 확인할 한 가지']
+    default:return [x+', 완성 장면에서 출발하는 20초',x+' 과정 거꾸로 보기, 처음엔 어땠을까?',x+' 준비부터 완성까지 딱 세 컷']
+  }
+}
 function ideaVariant(a,variant){
-  if(variant===0)return makePlan(a)
+  const base=makePlan(a),titles=planTitles(base,variant)
+  if(variant===0)return {...base,titles}
   const subject=planTopic(a)
   const quiz=variant===2
   const lines=quiz?[
-    `${subject}에서 떠올린 장면의 일부만 직접 찍어 보여줘요.`,
-    '소리와 움직임을 단서로 하나씩 공개해요. 정답을 보여 주기 전 한 박자 멈춰요.',
+    `${subject}에서 떠올린 장면의 일부를 직접 찍고 첫 소리를 들려줘요.`,
+    '작은 움직임을 두 번째 단서로 공개해요. 정답을 보여 주기 전 한 박자 멈춰요.',
     '한 걸음 물러서 전체를 보여 주고, 처음 나온 단서를 다시 짚어요.'
   ]:[
     `${subject}에서 영감을 받은 두 장면을 찍고, 가장 다른 순간을 나란히 보여줘요.`,
@@ -1105,8 +1264,8 @@ function ideaVariant(a,variant){
     '바꾼 부분을 확대하고 어느 쪽이 더 나았는지 한 문장으로 설명해요.'
   ]
   return {
-    theme:quiz?'반전 퀴즈':'두 장면 비교',
-    hook:quiz?'지금 보이는 것만으로 맞힐 수 있나요?':'딱 하나만 바꿨어요. A와 B, 차이가 보이세요?',
+    titles,theme:quiz?'반전 퀴즈':'두 장면 비교',
+    hook:quiz?'힌트는 이 소리, 뭘까요?':'A와 B, 한 곳만 달라요.',
     scenes:lines.map((body,j)=>({title:['첫 장면','전개','마무리'][j],time:['0–3초','3–13초','13–20초'][j],body})),
     ending:quiz?'첫 단서에 가까이 다가가며 시작 화면으로 이어요.':'다시 두 장면을 나란히 놓고 첫 질문으로 돌아가요.'
   }
@@ -1115,14 +1274,15 @@ function ideaVariant(a,variant){
 function plan(i,variant=0){
   const a=all[i];if(!a)return
   const p=ideaVariant(a,variant)
-  const draft=['숏파 기획 노트 · '+p.theme+' · 20초','참고 영상  '+a.t,'출처  '+a.c+'  '+link(a),'','첫 대사  '+p.hook,'',...p.scenes.map(b=>`${b.time}  ${b.title}\n${b.body}\n`),'루프  '+p.ending].join('\n')
+  const draft=['숏파 기획 노트 · '+p.theme+' · 20초','참고 영상  '+a.t,'출처  '+a.c+'  '+link(a),'','추천 제목',...p.titles.map((t,n)=>(n+1)+'. '+t),'','첫 3초 대사  '+p.hook,'',...p.scenes.map(b=>`${b.time}  ${b.title}\n${b.body}\n`),'루프  '+p.ending].join('\n')
   box.innerHTML=`${modalHead(a,'기획 노트',17)}<div id="idea">
     <div class="planTabs" role="group" aria-label="촬영 구성 선택">${['맞춤 제안','비교형','퀴즈형'].map((name,n)=>`<button class="chip ${variant===n?'on':''}" aria-pressed="${variant===n}" onclick="plan(${i},${n})">${name}</button>`).join('')}</div>
     <div class="quote"><small>${esc(p.theme)} · 첫 3초 대사</small>“${esc(p.hook)}”</div>
+    <div class="beat"><b>추천 제목</b><div>${p.titles.map((t,n)=>`<strong>${n+1}. ${esc(t)}</strong>`).join('')}</div></div>
     ${p.scenes.map(b=>`<div class="beat"><b>${esc(b.time)}</b><div><strong>${esc(b.title)}</strong>${esc(b.body)}</div></div>`).join('')}
     <div class="beat loop"><b>루프</b><div>${esc(p.ending)}</div></div>
     </div><textarea id="editNote" rows="11" aria-label="기획 노트 편집" hidden>${esc(draft)}</textarea>
-    <div class="copyStatus" id="copyStatus" role="status">제목과 키워드를 바탕으로 제안한 20초 촬영 구성입니다.</div>
+    <div class="copyStatus" id="copyStatus" role="status">공개 제목과 키워드를 바탕으로 만든 20초 촬영 제안입니다.</div>
     <div class="planFoot"><button class="mini" onclick="analyze(${i})">${icon(4)}분석</button><button class="mini" id="editBtn" onclick="editPlan()">편집</button><button class="act" onclick="copyPlan()">${icon(18)}노트 복사</button></div>`
   if(!box.open)box.showModal()
   box.scrollTop=0
@@ -1176,7 +1336,7 @@ function poster(a,i,drama=false){
       <span class="playBtn">${icon(21)}</span>${drama&&model.drama_names?.[a.id]?`<span class="seriesTitle">${esc(model.drama_names[a.id])}</span>`:''}<h2 class="coverText">${titleFor(a)}</h2>
       <div class="coverBy">${icon(21)}<span>${esc(a.c)}</span>${lengthFor(a)}</div>
     </a><span class="place">${String(i+1).padStart(2,'0')}</span>${drama?'<span class="genreFlag">드라마</span>':''}${markVideo(a)}</div>
-    ${measures(a)}<div class="pickFoot">${toolsFor(a)}</div></article>`
+    ${measures(a)}${auth&&!mode&&a.reason?`<p class="pickReason">${icon(3)}${esc(a.reason)}</p>`:''}<div class="pickFoot">${toolsFor(a)}</div></article>`
 }
 function pulseBoard(pool,count=5){
   if(!mode)pool=pool.filter(isShort)
@@ -1286,7 +1446,7 @@ function spotlight(query){
 function pickSix(filtered){
   const byId=new Map(filtered.map(a=>[a.id,a]))
   const dramas=cat===0&&!mode?(model.drama_ids||[]).map(id=>byId.get(id)).filter(Boolean):[]
-  const ordered=[...filtered].sort((a,b)=>mode?b.v-a.v:auth?b.rank-a.rank:a.i-b.i)
+  const ordered=[...filtered].sort((a,b)=>mode?b.v-a.v:auth?b.pickScore-a.pickScore:a.i-b.i)
   const unique=new Map()
   for(const a of ordered)if(!unique.has(a.c))unique.set(a.c,a)
   const width=6-Math.min(3,dramas.length)
@@ -1307,10 +1467,11 @@ function pickSix(filtered){
   return {show,pages,dramaIds:usedIds}
 }
 function home(query=""){
-  const pool=mode?[...new Map([...liveRows,...data].filter(isRegular).map(a=>[a.id,a])).values()]:data.filter(shortCandidate)
+  const verified=auth&&data.some(isShort), dramas=new Set(model.drama_ids||[])
+  const pool=mode?[...new Map([...liveRows,...data].filter(isRegular).map(a=>[a.id,a])).values()]:data.filter(a=>isShort(a)||((!verified||dramas.has(a.id))&&shortCandidate(a)))
   const filtered=pool.filter(a=>rx[cat].test(a.text))
   const {show:rows,pages,dramaIds}=pickSix(filtered)
-  return `${spotlight(query)}
+  return `${spotlight(query)}${todayTools()}
     ${pickBar(pages)}
     <section class="featured"><div class="trio ${rows.length>3?'six':''}">
     ${rows.length>=3?rows.map((a,i)=>poster(a,i,dramaIds.has(a.id))).join(''):rows.length?`<div class="fewer">${rows.map(card).join('')}</div>`:`<div class="panel empty fewer">${mode?'이 주제의 롱폼이 아직 없어요.':auth?'이 주제에 맞는 영상이 아직 없어요.':'이 주제의 미리보기가 아직 없어요.'}
@@ -1496,6 +1657,7 @@ function manage(){
 }
 
 function libraryPage(){
+  if(auth&&page===6)return newsBoard()
   const listTitle=page===5?'즐겨찾기':'저장한 채널 소식'
   const caption=page===5?`저장한 채널 ${mem.c.length}개 · 영상 ${mem.v.length}개 · 키워드 ${mem.k.length}개`:'최근 저장한 채널 20개의 영상 중 지난 7일 사이 게시된 영상을 모았어요.'
   const hero=`<section class="panel appbar"><i style="${theme(page)}">${icon(page)}</i><div><h2>${listTitle}</h2><small>${caption}</small></div>${page===6?'<button class="pill right" onclick="send(\'refresh\')">↻ 새로고침</button>':''}</section>`
@@ -1555,10 +1717,10 @@ function settings(){
 }
 function guide(){
   return `<section class="panel copy"><h1>숏파 이용 가이드</h1>
-  <div class="tips"><h3>1. 오늘의 숏파 픽</h3><p>분야를 선택하고 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서 채널별 최근 영상 최대 30개의 조회수와 선택 영상의 수집 이력을 볼 수 있습니다. 막대를 누르면 정확한 조회수가 표시됩니다. 기획 노트에서는 맞춤 제안, 비교형, 퀴즈형 중 하나를 골라 20초 촬영 구성을 편집하고 복사할 수 있습니다. 수정한 내용은 창을 닫기 전에 복사하세요.</p></div>
+  <div class="tips"><h3>1. 오늘의 숏파 픽</h3><p>분야를 선택하고 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서 채널별 최근 영상 최대 30개의 조회수와 선택 영상의 수집 이력을 볼 수 있습니다. 막대를 누르면 정확한 조회수가 표시됩니다. 저장한 관심사와 최근 조회수 증가량, 구독자 수 대비 조회수를 반영해 매일 추천합니다. 기획 노트에서 제목 후보 3개와 첫 3초 대사, 20초 촬영 구성을 편집하고 복사할 수 있습니다. 수정한 내용은 창을 닫기 전에 복사하세요.</p></div>
   <div class="tips"><h3>2. 채널과 소재 발굴</h3><p>홈에서 키워드를 입력해 통합 검색을 시작하세요. 같은 조건의 결과는 6시간 동안 공유합니다. 검색용 키가 없거나 한도에 도달해도 저장된 자료에서 검색할 수 있습니다. 검색과 추천에서는 화면 비율을 확인하기 전에도 3분 이하 영상을 쇼츠 후보로 보여 줍니다. 급상승 쇼츠는 재생 시간과 화면 비율을 확인한 세로·정사각형 영상으로 한정합니다. 라이브와 형식 미확인 영상은 급상승의 ‘전체’에서 확인하세요.</p></div>
-  <div class="tips"><h3>3. 급상승 영상과 채널 랭킹</h3><p>일평균 조회수 변화는 첫 수집과 최근 수집 사이의 조회수 차이를 경과 일수로 나눈 값입니다. 한 번만 관측된 영상은 증가 속도를 표시하지 않습니다. 같은 이름의 채널은 함께 집계될 수 있습니다.</p></div>
-  <div class="tips"><h3>4. 꾸준히 관찰하기</h3><p>북마크 버튼으로 영상을 저장하고 분석 화면에서 채널을 저장하세요. 저장한 채널 소식에서는 숏파가 수집한 영상 중 게시일이 확인된 최근 일주일의 영상을 볼 수 있어요.</p></div>
+  <div class="tips"><h3>3. 급상승 영상과 채널 랭킹</h3><p>‘작은 채널 100만+’는 구독자 1만 명 이하 채널의 조회수 100만 회 이상 쇼츠를 모읍니다. ‘24시간 급상승’은 최근 6시간 이내 기록과 그보다 22~26시간 앞선 기록 중 24시간에 가장 가까운 시점을 비교합니다. 분석을 눌러 실제 측정 구간을 확인하세요. 일반 급등순은 첫 수집부터 최근 수집까지의 일평균 증가량 기준입니다.</p></div>
+  <div class="tips"><h3>4. 꾸준히 관찰하기</h3><p>북마크 버튼으로 영상을 저장하고 분석 화면에서 채널을 저장하세요. 상단 종 아이콘에서 최근 저장한 채널 20개의 새 영상과 하루 조회수가 1만 회 이상 늘어난 영상을 확인하세요. 새 영상은 게시 후 7일 동안 표시하며, 급상승 알림은 영상별로 하루 한 번 표시합니다. 알림은 숏파 안에서 확인할 수 있어요.</p></div>
   <div class="tips"><h3>5. 그래프와 업로드 패턴</h3><p>채널 통계는 최근 공개 영상 중 확인된 최대 50개가 기준입니다. 주 평균은 첫 게시일과 마지막 게시일 사이의 업로드 간격으로 계산합니다. 3분 이하 비율은 길이를 확인한 영상 기준이며 가로 영상도 포함됩니다. ‘숏파 수집분’은 저장한 영상만 집계합니다. 이 영상 추이는 실제 수집 기록 중 최대 30개를 시간 순서대로 보여 줍니다.</p></div>
   <p class="desc">예전 수집 기록에는 채널 구독자 수, 게시일, 정확한 재생 시간이 없을 수 있습니다. 확인되지 않은 값은 해당 필터에서 제외합니다.</p>
   <button class="act" onclick="go(0)">오늘의 추천 보기</button></section>`
@@ -1597,10 +1759,11 @@ function guestPage(){
   const o=model.overview||{}
   const features=[
     [2,'영상 검색','키워드를 입력하고 조회수, 구독자 수, 게시 기간으로 원하는 쇼츠를 좁혀 보세요.'],
-    [1,'채널 발굴','구독자 수에 비해 조회수가 높은 영상을 만든 채널을 찾아보세요.'],
+    [1,'작은 채널 100만+','구독자 1만 명 이하 채널에서 조회수 100만 회를 기록한 쇼츠를 찾으세요.'],
+    [3,'24시간 급상승','약 하루 간격으로 확인한 실제 조회수 증가량을 비교해 보세요.'],
     [4,'영상 분석','조회수 추이와 채널의 최근 영상 성과를 그래프로 비교해 보세요.'],
-    [17,'기획 노트','눈에 띈 영상에서 아이디어를 얻고 첫 3초부터 결말까지 내 대본을 써 보세요.'],
-    [5,'즐겨찾기','영상과 키워드를 저장하고 관심 채널이 올린 새 영상을 모아 보세요.']
+    [17,'기획 노트','참고 영상의 제목과 키워드로 제목 후보 3개, 첫 3초 대사, 20초 촬영안을 받아 보세요.'],
+    [6,'관심 채널 알림','저장한 채널의 새 영상과 조회수가 급증한 영상을 한곳에서 확인하세요.']
   ]
   const failed=model.feedback?.op==='login'&&!model.feedback.ok
   return `<div class="welcomePage">
@@ -1662,13 +1825,13 @@ function render(){
     `<button class="pill" onclick="access('login')">로그인</button><button class="act" onclick="access('register')">회원가입</button>`
   $('wordmark').innerHTML=`${mark}<b>숏파</b><small>SHORTPA</small>`
   const sections={0:'탐색',5:'내 보관함',7:'서비스'}
-  nav.innerHTML=menus.map((s,i)=>`${sections[i]?`<label>${sections[i]}</label>`:''}<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(i)}${i===8&&model.admin?'회원 및 이용권 관리':s}</button>`).join('')
+  nav.innerHTML=menus.map((s,i)=>`${sections[i]?`<label>${sections[i]}</label>`:''}<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(i)}${i===8&&model.admin?'회원 및 이용권 관리':s}${i===6&&unread.length?`<span class="dot">${unread.length}</span>`:''}</button>`).join('')
   const query=$('topQuery')?.value||''
   head.innerHTML=`<div class="headerInner"><button id="burger" aria-label="메뉴" onclick="document.body.classList.toggle('open')">${icon(15)}</button><button class="mobileBrand" aria-label="숏파 홈" onclick="go(0)">${mark}<b>숏파</b></button>
     ${page===0?homeStrip():`<form class="searchbar" role="search" onsubmit="event.preventDefault();quickFind()"><button aria-label="검색">${icon(2)}</button>
       <input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" placeholder="영상, 채널, 키워드 검색" value="${esc(query)}"><kbd>/</kbd>
     </form>`}
-    <div class="right"><button class="sync ${!latest||Date.now()-recent>14400000?'late':''}" aria-label="자동 수집 현황" title="수집 현황 보기" onclick="go(7)"><b>${model.count.toLocaleString('ko-KR')}개 수집</b><span class="countUnit">·</span>${latest?esc(latest.slice(5,16)):'수집 대기'}</button><span class="sep"></span>${profile}</div></div>`
+    <div class="right"><button class="sync ${!latest||Date.now()-recent>14400000?'late':''}" aria-label="자동 수집 현황" title="수집 현황 보기" onclick="go(7)"><b>${model.count.toLocaleString('ko-KR')}개 수집</b><span class="countUnit">·</span>${latest?esc(latest.slice(5,16)):'수집 대기'}</button><span class="sep"></span>${auth?`<button class="iconBtn bell" aria-label="관심 채널 알림 ${unread.length}개" title="관심 채널 알림" onclick="go(6)">${icon(6)}${unread.length?`<b>${unread.length>99?'99+':unread.length}</b>`:''}</button>`:''}${profile}</div></div>`
   $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${who?esc(who[0]):icon(8)}</span><span class="role"><b>${who?esc(who):'미리보기'}</b><small ${model.user?'data-left':''}>${model.admin?'관리자 계정':model.user?passLeft(model.user):'로그인하기'}</small></span>${icon(12)}</button>`
   const intro=page>0&&page<5?`<div class="pageTitle"><h1>${menus[page]}</h1><p>${subs[page]}</p></div>`:''
   main.innerHTML=`<div class="${page===0?'home':page>=7?'wide narrow':'wide'}">${intro}${page===0?home(query):page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
@@ -1698,9 +1861,13 @@ window.addEventListener('message',e=>{
   const firstRender=!model.nonce
   const prev=model.user?.name||model.admin
   const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.count===m.count&&model.api===m.api
+    && model.pulse_stamp===m.pulse_stamp&&model.watch_stamp===m.watch_stamp&&JSON.stringify(model.news_read)===JSON.stringify(m.news_read)
+    && JSON.stringify(model.growth24)===JSON.stringify(m.growth24)&&JSON.stringify(model.marks)===JSON.stringify(m.marks)
+    && JSON.stringify(model.video_formats)===JSON.stringify(m.video_formats)
     && model.drama_stamp===m.drama_stamp&&JSON.stringify(model.drama_ids)===JSON.stringify(m.drama_ids)
     && JSON.stringify(model.rows?.slice(-300))===JSON.stringify(m.rows?.slice(-300))
     && JSON.stringify(model.live)===JSON.stringify(m.live)&&model.active===m.active&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
+  if(sameView&&!firstRender){model=m;pending='';clearTimeout(refreshTimer);if($('flash'))$('flash').hidden=true;return}
   ingest(m)
   if(box.open && $('channelSave')?.dataset?.vid){
     const {idx,vid}=$('channelSave').dataset
@@ -1734,7 +1901,6 @@ window.addEventListener('message',e=>{
     resetDiscover()
   }
   if(firstRender&&(m.manage_members&&m.admin||m.open_account&&m.user))page=8
-  if(sameView&&!firstRender)return
   render()
   if(firstRender&&m.open_admin&&!m.user&&!m.admin)access('owner')
   else if(firstRender&&m.open_register&&!m.user&&!m.admin)access('register')

@@ -127,9 +127,11 @@ class Service:
         if active:
             name = member["name"] if member else "@owner"
             with self.db._db() as db:
-                db.execute("CREATE TABLE IF NOT EXISTS marks (name TEXT, kind TEXT, val TEXT, PRIMARY KEY(name,kind,val))")
                 for r in db.execute("SELECT kind,val FROM marks WHERE name=? ORDER BY rowid DESC", (name,)):
                     data["marks"][r["kind"]].append(r["val"])
+                data["watch_ids"] = dict(db.execute("SELECT channel,cid FROM watch_ids WHERE name=?", (name,)))
+                data["news_read"] = [r[0] for r in db.execute(
+                    "SELECT token FROM news_reads WHERE name=? AND stamp>=?", (name, data["server_time"]-8*86400))]
             if member:
                 data["saved"] = self.db.favorites(name)
             else:
@@ -305,14 +307,34 @@ class Service:
         name = user["name"] if user else "@owner"
         if op in ("search", "local_term"):
             return self._search(name, e, now, local=op == "local_term")
+        if op == "read_news":
+            tokens = e.get("tokens")
+            if not isinstance(tokens, list) or not 1 <= len(tokens) <= 500 or any(
+                    not isinstance(t, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}:(?:new|[0-9]{8})", t)
+                    for t in tokens):
+                raise ValueError("알림 목록을 다시 확인해 주세요.")
+            with self.db._db(True) as db:
+                db.execute("DELETE FROM news_reads WHERE stamp<?", (now-8*86400,))
+                db.executemany("INSERT OR REPLACE INTO news_reads VALUES(?,?,?)",
+                               [(name, token, now) for token in set(tokens)])
+            return "알림을 읽음으로 표시했습니다."
         if op == "mark":
             kind, val = e.get("kind"), _text(e.get("val"), 200).strip()
             if not val or kind not in ("k", "c"):
                 raise ValueError("저장할 항목을 확인해 주세요.")
+            cid = ""
+            if kind == "c" and e.get("vid"):
+                vid = _text(e["vid"], 11)
+                cid = next((r[14] for source in (rows, self._live(now), self._recent())
+                            for r in source if r[0] == vid and r[2] == val and r[14]), "")
             with self.db._db(True) as db:
                 if db.execute("DELETE FROM marks WHERE name=? AND kind=? AND val=?", (name, kind, val)).rowcount:
+                    if kind == "c":
+                        db.execute("DELETE FROM watch_ids WHERE name=? AND channel=?", (name, val))
                     return "즐겨찾기에서 해제했습니다."
                 db.execute("INSERT INTO marks VALUES(?,?,?)", (name, kind, val))
+                if cid:
+                    db.execute("INSERT OR REPLACE INTO watch_ids VALUES(?,?,?)", (name, val, cid))
             return "즐겨찾기에 저장했습니다."
         if op == "favorite":
             vid = _text(e.get("vid"), 11)

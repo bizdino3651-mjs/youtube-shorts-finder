@@ -1,5 +1,6 @@
 """Hourly YouTube discovery and statistics refresh for 숏파. Timestamps are UTC."""
 import csv
+import json
 import os
 import random
 import tempfile
@@ -18,12 +19,16 @@ TOPICS = (
     "재테크 부동산", "동기부여 명언", "건강 운동", "AI 디지털", "공항 패션", "아이돌 엔터테인먼트",
 )
 LIMIT = 80
+WATCH_LIMIT = 20  # Keep the combined cap within two channel requests.
 
 
-def history(path):
+def history(path, *, now=None, due=None):
     latest = {}
     if not path.exists():
         return latest
+    if due is not None:
+        earliest = (now - timedelta(hours=26)).strftime("%Y-%m-%d %H:%M:%S")
+        latest_start = (now - timedelta(hours=22)).strftime("%Y-%m-%d %H:%M:%S")
     with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.reader(f, strict=True)
         if tuple(next(reader, ())) not in (BASE, HEADER):
@@ -33,8 +38,13 @@ def history(path):
                 continue
             if len(row) not in (len(BASE), len(HEADER)):
                 raise ValueError(f"CSV {reader.line_num}행 형식이 다릅니다. 원본을 유지합니다.")
-            stamp, word, vid, _, _, views, _ = row[:7]
-            if VIDEO_ID.fullmatch(vid) and (vid not in latest or stamp > latest[vid][0]):
+            stamp, word, vid, _, _, views, seconds = row[:7]
+            if not VIDEO_ID.fullmatch(vid):
+                continue
+            if (due is not None and earliest <= stamp <= latest_start
+                    and seconds.isdecimal() and 0 < int(seconds) <= 180):
+                due.add(vid)
+            if vid not in latest or stamp > latest[vid][0]:
                 latest[vid] = (stamp, word, int(views) if views.isdecimal() else 0)
     return latest
 
@@ -77,6 +87,27 @@ def tracked(latest, now):
     return list(dict.fromkeys(ids + others))[:100]
 
 
+def _short_ids(root):
+    """Reuse existing public format checks without spending a search request."""
+    try:
+        formats = json.loads((root / "channel_stats.json").read_text(encoding="utf8"))["formats"]
+        return {vid for vid, item in formats.items()
+                if isinstance(item, list) and len(item) >= 2 and item[1] == "short"}
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        return set()
+
+
+def _watchlist(latest, due, verified):
+    # Keep a stable core across runs, plus slots for videos measured about a
+    # day ago. Newly discovered candidates may not have a format check yet.
+    confirmed = latest.keys() & verified
+    ranked = sorted(confirmed, key=lambda v: (latest[v][2], v), reverse=True)
+    core = ranked[:12]
+    ready = sorted((latest.keys() & due) - set(core),
+                   key=lambda v: (v in confirmed, latest[v][2], v), reverse=True)
+    return list(dict.fromkeys(core + ready + ranked))[:WATCH_LIMIT]
+
+
 def _utc(now):
     now = now or datetime.now(timezone.utc)
     return now.astimezone(timezone.utc) if now.tzinfo else now.replace(tzinfo=timezone.utc)
@@ -87,30 +118,32 @@ def collect_archive(root=".", now=None, key=None):
     root = Path(root)
     now = _utc(now)
     baseline = root / "shorts_history.csv"
+    verified = _short_ids(root)
     if now.year < 2027:
-        return collect_shorts(baseline, now, key)
+        return collect_shorts(baseline, now, key, verified=verified)
     folder = root / "history"
     folder.mkdir(parents=True, exist_ok=True)
     current = folder / now.strftime("shorts_%Y-%m.csv")
     # Bound hourly reads, while retaining every older file for the app's archive.
     previous = sorted(p for p in folder.glob("shorts_[0-9][0-9][0-9][0-9]-[0-9][0-9].csv")
                       if p.name < current.name)
-    return collect_shorts(current, now, key, previous=[baseline, *previous[-2:]])
+    return collect_shorts(current, now, key, previous=[baseline, *previous[-2:]], verified=verified)
 
 
-def collect_shorts(path="shorts_history.csv", now=None, key=None, *, previous=()):
+def collect_shorts(path="shorts_history.csv", now=None, key=None, *, previous=(), verified=()):
     now = _utc(now)
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     key = (key or os.getenv("YOUTUBE_API_KEY", "")).strip()
     if not key:
         raise ValueError("GitHub Actions의 YOUTUBE_API_KEY를 확인해 주세요.")
     path = Path(path)
-    latest = history(path)
+    due = set()
+    latest = history(path, now=now, due=due)
     if any(row[0][:13] == stamp[:13] for row in latest.values()):
         print("이번 UTC 시간대 수집이 이미 완료됐습니다.")
         return 0
     for archive in previous:
-        for vid, stats in history(archive).items():
+        for vid, stats in history(archive, now=now, due=due).items():
             if vid not in latest or stats[0] > latest[vid][0]:
                 latest[vid] = stats
     hour = int(now.timestamp()) // 3600
@@ -134,7 +167,8 @@ def collect_shorts(path="shorts_history.csv", now=None, key=None, *, previous=()
             vid = item.get("id", {}).get("videoId", "")
             if VIDEO_ID.fullmatch(vid):
                 targets.setdefault(vid, (word, longform))
-    for vid in tracked(latest, now):
+    watch = _watchlist(latest, due, verified)
+    for vid in watch + tracked(latest, now):
         targets.setdefault(vid, (latest[vid][1], None))
 
     def details(ids, endpoint, part):
@@ -157,7 +191,7 @@ def collect_shorts(path="shorts_history.csv", now=None, key=None, *, previous=()
         if not str(stats.get("viewCount", "")).isdecimal() or not snippet.get("channelId"):
             continue
         selected[vid] = (word, seconds, snippet, stats)
-        if len(selected) == LIMIT:
+        if len(selected) == LIMIT + len(watch):
             break
     if not selected:
         raise RuntimeError("저장할 영상이 없습니다. API 권한과 할당량을 확인해 주세요. 기존 CSV는 유지됩니다.")

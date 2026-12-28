@@ -44,6 +44,15 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS single_request ON payments(name) WHERE state='pending';
 CREATE INDEX IF NOT EXISTS by_member ON payments(name,id);
+CREATE TABLE IF NOT EXISTS marks (
+    name TEXT, kind TEXT, val TEXT, PRIMARY KEY(name,kind,val)
+);
+CREATE TABLE IF NOT EXISTS watch_ids (
+    name TEXT, channel TEXT, cid TEXT, PRIMARY KEY(name,channel)
+);
+CREATE TABLE IF NOT EXISTS news_reads (
+    name TEXT, token TEXT, stamp INTEGER, PRIMARY KEY(name,token)
+);
 CREATE TABLE IF NOT EXISTS favorites (
     name TEXT NOT NULL REFERENCES members(name), video_id TEXT NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY(name,video_id)

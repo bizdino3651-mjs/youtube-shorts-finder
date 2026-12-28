@@ -1,4 +1,5 @@
 import csv
+import json
 import unittest
 import tempfile
 from pathlib import Path
@@ -79,6 +80,35 @@ class Collector(unittest.TestCase):
         self.assertEqual(self.collect(), 80)
         self.assertEqual(len(self.rows()), 341)
         self.assertEqual(sum(c.args[1]=="channels" for c in fetch.call_args_list), 2)
+
+    @patch("collect._fetch", side_effect=api)
+    def test_priority_day_rechecks_preserve_batch_budget_and_archive(self, fetch):
+        root = self.path.parent
+        self.path = root / "shorts_history.csv"
+        vids = [f"{i:011}" for i in range(300)]
+        # Last eight were sampled one day ago but also have a newer observation.
+        # Confirmed Shorts and not-yet-checked candidates both need measurements.
+        due = vids[-8:]
+        rows = [["2026-12-31 02:10:00", "", v, "쇼츠", "채널", 10, 30] for v in due]
+        rows += [["2026-12-31 22:10:00", "", v, "쇼츠", "채널", 100+i, 30] for i, v in enumerate(vids)]
+        self.write(rows)
+        archive = self.path.read_bytes()
+        formats = {v: [30, "short", "2026-12-31"] for v in vids[:12]}
+        formats[vids[42]] = [30, "regular", "2026-12-31"]
+        (root / "channel_stats.json").write_text(json.dumps({"formats": formats}))
+        now = datetime(2027, 1, 1, 2, 12, tzinfo=timezone.utc)
+        with patch("collect.tracked", return_value=vids[30:130]):
+            self.assertEqual(collect.collect_archive(root, now, "unused"), 100)
+        self.assertEqual(self.path.read_bytes(), archive)
+        fresh = collect.history(root / "history" / "shorts_2027-01.csv")
+        self.assertTrue(set(vids[:12]+due).issubset(fresh))
+        self.assertEqual(sum(c.args[1]=="search" for c in fetch.call_args_list), 2)
+        self.assertLessEqual(sum(c.args[1]=="videos" for c in fetch.call_args_list), 3)
+        self.assertEqual(sum(c.args[1]=="channels" for c in fetch.call_args_list), 2)
+        growth = {}
+        shortdata.load_catalog(self.path, growth=growth)
+        self.assertEqual(set(growth), set(due))
+        self.assertEqual(growth[due[0]], [240, "2026-12-31 11:10:00", "2027-01-01 11:12:00"])
 
     @patch("collect._fetch", side_effect=api)
     def test_write_error(self, fetch):

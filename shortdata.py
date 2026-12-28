@@ -50,9 +50,9 @@ def files_for(base_path):
     return [base, *monthly]
 
 
-def load_catalog(base_path, *, timeline=None):
-    """Merge every snapshot into one row per video, including cross-month growth."""
-    return _read_files(files_for(base_path), timeline)
+def load_catalog(base_path, *, timeline=None, growth=None):
+    """Merge snapshots across months. Optional growth maps IDs to [change, start KST, end KST]."""
+    return _read_files(files_for(base_path), timeline, growth)
 
 
 def load(path):
@@ -60,21 +60,50 @@ def load(path):
     return _read_files([path])
 
 
-def _read_files(paths, timeline=None):
+def _day_change(points):
+    """Nearest pair to 24 hours ending at the last observation. Never extrapolate."""
+    end, current = points[-1]
+    last = datetime.fromisoformat(end)
+    best, result = None, None
+    for stamp, views in reversed(points[:-1]):
+        interval = last - datetime.fromisoformat(stamp)
+        if interval > timedelta(hours=26):
+            break
+        gap = abs(interval - timedelta(hours=24))
+        if gap <= timedelta(hours=2) and (best is None or gap < best):
+            result = [current - views, stamp, end]
+            best = gap
+    return result
+
+
+def _read_files(paths, timeline=None, growth=None):
     found, metadata_stamps = {}, {}
+    observations = {} if timeline is not None or growth is not None else None
     for path in paths:
-        _merge(path, found, metadata_stamps, timeline)
+        _merge(path, found, metadata_stamps, observations)
+    rows = sorted(found.values(), key=lambda r: r[5], reverse=True)
     if timeline is not None:
-        # Only measured values, with the same first and last samples as the cards.
-        for vid, observations in list(timeline.items()):
-            points = sorted(observations.items())
-            if len(points) < 3:
-                del timeline[vid]  # The card itself already carries both endpoints.
-                continue
+        timeline.clear()
+    if growth is not None:
+        growth.clear()
+    if observations and rows:
+        latest = datetime.fromisoformat(rows[0][5])
+        while observations:
+            # Release raw samples as each compact chart is built.
+            vid, samples = observations.popitem()
+            points = sorted(samples.items())
+            # Use all real observations before thinning the chart, even when
+            # there are only two points. Stale pairs do not describe today.
+            if growth is not None and latest - datetime.fromisoformat(points[-1][0]) <= timedelta(hours=6):
+                change = _day_change(points)
+                if change is not None:
+                    growth[vid] = change
+            if timeline is None or len(points) < 3:
+                continue  # The card itself already carries both endpoints.
             if len(points) > 30:
                 points = [points[round(i * (len(points) - 1) / 29)] for i in range(30)]
             timeline[vid] = points
-    return sorted(found.values(), key=lambda r: r[5], reverse=True)
+    return rows
 
 
 def _merge(path, found, metadata_stamps, timeline=None):

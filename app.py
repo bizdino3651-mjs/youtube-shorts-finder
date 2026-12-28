@@ -14,7 +14,9 @@ import streamlit.components.v1 as components
 
 import drama
 import landing
+import momentum
 import shortdata
+from watch_feed import WatchFeed
 from membership import PRICE, Store
 from search_store import SearchStore, refresh_popular
 from service import Service
@@ -22,8 +24,9 @@ from service import Service
 ROOT = Path(__file__).resolve().parent
 CSV = ROOT / "shorts_history.csv"
 PROFILES = ROOT / "channel_stats.json"
+SCHEMA_VERSION = 7
 
-st.set_page_config(page_title="숏파 · Shorts Finder", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="숏파 · Shorts Finder", page_icon="🔥", layout="wide", initial_sidebar_state="collapsed")
 st.markdown("""
 <style>
 .stApp { background:#f8fafc }
@@ -49,9 +52,9 @@ def assets(shell, script):
 
 @st.cache_resource(max_entries=2)
 def catalog(revision):
-    timeline = {}
-    items = shortdata.load_catalog(CSV, timeline=timeline)
-    return items, shortdata.sample(items), items[0][5] if items else "", timeline, landing.overview(items)
+    timeline, growth = {}, {}
+    items = shortdata.load_catalog(CSV, timeline=timeline, growth=growth)
+    return items, shortdata.sample(items), items[0][5] if items else "", timeline, landing.overview(items), growth
 
 
 @st.cache_data(ttl=21600, max_entries=1, show_spinner=False)
@@ -86,6 +89,11 @@ def database(schema_version):
     return Store(Path.home() / ".shortpa" / "demo.sqlite3")
 
 
+@st.cache_resource(max_entries=1)
+def tracking(key):
+    return momentum.Pulse(database(SCHEMA_VERSION), key), WatchFeed(key)
+
+
 def secret(name, section=None):
     try:
         cfg = st.secrets.get(section, {}) if section else st.secrets
@@ -118,11 +126,11 @@ view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
-searches = shared_search(6, api_key)
+searches = shared_search(SCHEMA_VERSION, api_key)
 service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches)
 revision = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                  for p in shortdata.files_for(CSV) if p.exists())
-rows, preview, latest, timeline, overview = catalog(revision)
+rows, preview, latest, timeline, overview, archive_growth = catalog(revision)
 try:
     model = service.model(rows, preview, latest)
 except ValueError:
@@ -162,12 +170,19 @@ else:
     shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
     model["channel_charts"] = {c: channels[c] for c in shown_channels if c and c in channels}
     model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in timeline}
+    if model["active"]:
+        pulse, feed = tracking(api_key)
+        snapshot, model["pulse_stamp"] = pulse.read(rows, formats, timeline)
+        momentum.merge_pulse(model, snapshot, archive_growth, model["server_time"])
+        tracked = momentum.watched_channels(model)
+        momentum.append_uploads(model, tracked, feed.read(list(tracked)), searches.store)
+        model["spike_threshold"] = momentum.SPIKE
 model["open_admin"] = st.query_params.get("admin") == "1"
 model["manage_members"] = model["open_admin"] and st.query_params.get("manage") == "1"
 model["open_register"] = st.query_params.get("join") == "1"
 model["open_account"] = st.query_params.get("account") == "1"
 model["open_analysis"] = st.query_params.get("analysis") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
-lookup = rows + dramas if isinstance(event, dict) and event.get("op") == "favorite" else rows
+lookup = model["rows"] if isinstance(event, dict) and event.get("op") in ("favorite", "mark") else rows
 if service.handle(event, lookup):
     st.rerun()
