@@ -15,7 +15,7 @@ import streamlit.components.v1 as components
 import drama
 import landing
 import shortdata
-from membership import Store
+from membership import PRICE, Store
 from search_store import SearchStore, refresh_popular
 from service import Service
 
@@ -128,6 +128,7 @@ try:
 except ValueError:
     service.reset()
     model = service.model(rows, preview, latest)
+model["monthly_price"] = PRICE
 dramas = []
 if not model["admin"] and model["user"] is None:
     # Public, read-only summary derived solely from the scheduled catalog.

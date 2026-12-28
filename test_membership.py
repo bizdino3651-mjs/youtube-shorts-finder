@@ -65,7 +65,7 @@ class MembershipTests(unittest.TestCase):
         self.db.set_state(self.a, "approved")
         self.assertFalse(self.db.status(self.a)["active"])
         order = self.db.request_payment(self.a)
-        self.assertEqual(self.db.payment_for(self.a)["amount"], 19900)
+        self.assertEqual(self.db.payment_for(self.a)["amount"], 9900)
         with self.assertRaises(ValueError):
             self.db.request_payment(self.a)
         self.db.set_state(self.a, "suspended")
@@ -80,6 +80,16 @@ class MembershipTests(unittest.TestCase):
         self.assertTrue(self.db.status(self.a)["active"])
         self.db.set_state(self.a, "suspended")
         self.assertFalse(self.db.status(self.a)["active"])
+
+    def test_price_change_keeps_original_order_amount(self):
+        self.db.set_state(self.a, "approved")
+        with patch("membership.PRICE", 19_900):
+            earlier = self.db.request_payment(self.a)
+        self.assertEqual(self.db.payment_for(self.a)["amount"], 19_900)
+        self.db.confirm(earlier)
+        self.db.request_payment(self.a)
+        self.assertEqual([(p["state"], p["amount"]) for p in self.db.payments()],
+                         [("pending", 9_900), ("confirmed", 19_900)])
 
     def test_calendar_in_korea(self):
         with patch("membership.time.time", return_value=when("2027-01-31 00:01:12")):

@@ -782,6 +782,7 @@ let page=0, mode=0, cat=0, limit=12, data=[], liveRows=[], liveQuery='', all=[],
 let model={}, mem={v:[],c:[],k:[]}, groups=new Map(), recent=0, pending='', notified='', timer, refreshTimer
 const date=s=>Date.parse(s.replace(' ','T')+'+09:00')
 const kst=s=>s?new Date(s*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'없음'
+const won=amount=>Number.isSafeInteger(amount)&&amount>=0?amount.toLocaleString('ko-KR')+'원':'금액 확인 중'
 const stateName=s=>({pending:'승인 대기',approved:'승인 완료',suspended:'이용 정지',confirmed:'결제 승인',rejected:'반려'})[s]||'미신청'
 function mapRow([id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,channelId]){
   const check=model.video_formats?.[id]
@@ -1490,7 +1491,7 @@ function manage(){
   <p class="passHelp">아이디 옆에서 기간을 선택하세요. 이용 중이면 만료일부터, 만료됐으면 확정한 시점부터 연장됩니다.</p>
   ${model.users.map(memberRow).join('')||'<div class="noMembers">아직 가입한 회원이 없습니다.</div>'}</section>
   <p class="desc">테스트 환경에서는 실제 청구가 없습니다. 서버 초기화 시 회원 정보와 이용권 기록이 사라질 수 있습니다.</p>
-  <section class="panel entries"><h2>가상 결제 내역</h2>${model.payments.map(p=>`<div class="row"><div><b>${esc(p.name)}</b>　19,900원 · ${stateName(p.state)}<br><small>신청　${kst(p.created)} ${p.expires?' · 만료 '+kst(p.expires):''}</small></div>
+  <section class="panel entries"><h2>가상 결제 내역</h2>${model.payments.map(p=>`<div class="row"><div><b>${esc(p.name)}</b>　${won(p.amount)} · ${stateName(p.state)}<br><small>신청　${kst(p.created)} ${p.expires?' · 만료 '+kst(p.expires):''}</small></div>
   ${p.state==='pending'?`<div class="flex"><button class="act pink" onclick="send('confirm',{pid:${p.id}})">한 달 승인</button><button class="pill" onclick="send('reject',{pid:${p.id}})">반려</button></div>`:''}</div>`).join('')||'<p>신청이 없습니다.</p>'}</section>`
 }
 
@@ -1522,7 +1523,7 @@ function account(){
   const u=model.user, pay=model.payment, waiting=pay?.state==='pending'
   return `<section class="panel memberState"><div class="row"><h2>${u?esc(u.name)+passBadge(u,true):'숏파 회원 계정'}</h2><button class="pill" onclick="send('refresh')">↻ 상태 확인</button></div>
     ${u?`${trialOnly(u)?'':`<div class="hint"><b>${deadline(u)}</b></div>`}${trialPeriod(u)}
-    ${pay?`<p>최근 가상 결제　${stateName(pay.state)} · ${kst(pay.created)}</p>`:''}
+    ${pay?`<p>최근 가상 결제　${won(pay.amount)} · ${stateName(pay.state)} · ${kst(pay.created)}</p>`:''}
     <p>${u.state==='pending'?'기존 가입 신청을 관리자가 확인하고 있습니다.':u.state==='suspended'?'이용이 정지되었습니다. 관리자에게 문의해 주세요.':u.plan==='lifetime'?'추가 결제나 연장 없이 이용할 수 있습니다.':waiting?'관리자가 가상 결제를 확인하면 이용 기간이 반영됩니다.':auth?(trialOnly(u)?'무료 이용 기간이 끝나도 자동으로 결제되지 않습니다.':'이용 기간이 끝나도 자동으로 결제되지 않습니다.'):'계속 이용하려면 이용권을 신청해 주세요.'}</p>`:
     '<p>신규 회원은 가입 즉시 7일간 무료로 이용할 수 있어요. 자동 결제는 없습니다.</p><div class="flex"><button class="act pink" onclick="access(\'register\')">7일 무료로 시작</button><button class="pill" onclick="access(\'login\')">로그인</button></div>'}</section>
     ${u?.plan==='lifetime'?'':trialOnly(u)&&auth?`<details class="panel trialRenew" ${$('main').querySelector('.trialRenew')?.open?'open':''}><summary>무료 이용 후 연장 안내</summary>${pricing()}</details>`:pricing()}`
@@ -1531,7 +1532,7 @@ function account(){
 function pricing(){
   if(model.user?.plan==='lifetime')return `<div class="panel"><h2>평생 무료 이용권</h2><p>${model.user.state==='suspended'?'이용이 정지되었습니다. 관리자에게 문의해 주세요.':'만료일이나 추가 결제 없이 계속 이용할 수 있습니다.'}</p><button class="pill" onclick="go(8)">내 계정</button></div>`
   let can=model.user?.state==='approved', waiting=model.payment?.state==='pending'
-  return `<div class="banner"><b>숏파 한 달 이용권　·　가상 결제</b><h1>19,900원</h1><p>${!model.user&&!model.admin?'신규 가입 시 첫 7일은 무료입니다. ':''}영상 탐색, 채널 랭킹, 개인 즐겨찾기와 새 소식을 이용할 수 있습니다.</p>
+  return `<div class="banner"><b>숏파 한 달 이용권　·　가상 결제</b><h1>월 ${won(model.monthly_price)}</h1><p>${!model.user&&!model.admin?'신규 가입 시 첫 7일은 무료입니다. ':''}영상 탐색, 채널 랭킹, 개인 즐겨찾기와 새 소식을 이용할 수 있습니다.</p>
     ${model.admin?'':`<button class="act" ${waiting?'disabled':''} onclick="${can?"send('pay')":model.user?'go(8)':"access('register')"}">${waiting?'가상 결제 승인 대기':can?(auth?'한 달 직접 연장 신청':'가상 결제 신청'):model.user?'가입 상태 확인':'7일 무료로 시작'}</button>`}</div>
     <section class="panel copy"><h2>이용 기간 안내</h2><p>관리자가 가상 결제를 승인한 시각부터 다음 달 같은 날 같은 시각까지 이용합니다. 해당 날짜가 없으면 다음 달 말일에 만료됩니다.</p>
     <p>기간이 남았을 때 직접 연장하면 기존 만료일부터 한 달을 더합니다.</p><div class="hint">테스트 중에는 실제 청구와 자동 결제가 없습니다. 서버 초기화 시 계정과 즐겨찾기 등 테스트 기록이 사라질 수 있습니다.</div></section>`
@@ -1630,7 +1631,7 @@ function guestPage(){
         <section class="readSection"><div class="readHead"><h2>숏파로 할 수 있는 일</h2></div>
           <dl class="publicTools">${features.map(([i,n,t])=>`<div><dt>${icon(i)}${n}</dt><dd>${t}</dd></div>`).join('')}</dl>
         </section>
-        <section class="publicOffer">${waveArt}<h2>첫 7일은 무료예요</h2><p>무료 기간이 끝나도 자동으로 결제되지 않아요.<br>한 달 이용권은 19,900원으로, 현재는 가상 결제만 지원합니다.</p>
+        <section class="publicOffer">${waveArt}<h2>첫 7일 무료, 이후 월 ${won(model.monthly_price)}</h2><p>무료 기간이 끝나도 자동으로 결제되지 않아요.<br>현재는 가상 결제만 지원하며 실제 청구는 없습니다.</p>
           <button onclick="access('register')">무료 회원가입${icon(12)}</button>
         </section>
       </div>

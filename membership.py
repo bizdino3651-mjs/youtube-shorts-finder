@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
-PRICE = 19_900
+PRICE = 9_900
 KST = timezone(timedelta(hours=9))
 _ROUNDS = 600_000
 _STATES = ("pending", "approved", "suspended")
