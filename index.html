@@ -127,23 +127,94 @@ dialog h2 small{font-size:11px;font-weight:700;background:#f2efff;color:var(--de
 .hero p{font-size:13.5px;font-weight:500;margin:0;color:#dfdcf7}
 .hero .today{display:flex;align-items:center;gap:7px;color:#d2ccff;font-size:13px;font-weight:650;letter-spacing:.05px}
 .today svg{height:15px;width:15px}
-.pickBar,.pickFilter,.types,.pickFoot,.pickMeasures,.pulseTitle,.pulseTitle h2,.audience,.daily,.playBtn,.planningTop,.planFoot,.copyStatus{display:flex;align-items:center}
-.pickBar{margin:18px 0;gap:18px}
-.pickFilter{container-type:inline-size;flex:1;flex-wrap:wrap;min-width:0;gap:8px}
-.topicRow{display:contents}
-.pickFilter .chip{padding:7px 13px;color:#384359;border-color:#e0e4ee;min-height:35px}
-.pickFilter .chip:hover{color:var(--deep);border-color:#c2baf9}
-.pickFilter .chip.on{color:#fff;background:#131b31;border-color:#131b31}
-@container (min-width:810px){
- .topicRow{display:flex;gap:8px;width:100%}
- .topicRow .chip{flex:1 0 auto;padding-inline:9px;font-size:clamp(13px,1.53cqw,15px)}
+.pickFoot,.pickMeasures,.pulseTitle,.pulseTitle h2,.audience,.daily,.playBtn,.planningTop,.planFoot,.copyStatus{display:flex;align-items:center}
+.homeDeck,.featured{display:grid;grid-template-columns:minmax(0,2.45fr) minmax(272px,1fr);gap:20px}
+.homeDeck{margin-block:16px;align-items:stretch}
+.homeDeck>section{min-width:0;background:#fff;border:1px solid var(--line);border-radius:17px;box-shadow:0 2px 5px #21194f04;padding:14px 18px 17px}
+.homeDeck h2,.pickTools,.types,.jumpBar button,.jumpList{display:flex;align-items:center}
+.homeDeck h2{font-size:17px;line-height:1.35;gap:8px;white-space:nowrap;letter-spacing:-.62px}
+.homeDeck h2 svg{width:19px;height:19px;color:var(--accent);stroke-width:2}
+.pickBar{container:topicPanel / inline-size}
+.pickBar:only-child{grid-column:1/-1}
+.pickTools{justify-content:space-between;gap:8px;margin-bottom:12px}
+.types{gap:12px}
+.types .seg{padding:3px;background:#f0f1f7;border-radius:10px}
+.types .seg button{min-height:28px;padding:4px 16px;font-size:13px;line-height:1.35;font-weight:700;color:#61677e}
+.types .seg .on{color:var(--deep);box-shadow:0 1px 4px #2416601c}
+.types .rotate{min-height:34px;font-weight:650;padding:5px 4px 5px 10px;color:#505873;border-radius:8px}
+.types .rotate:hover{color:var(--deep);background:#f5f4ff}
+.pickFilter{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px 8px}
+.pickFilter .chip{padding:5px 2px;min-width:0;min-height:35px;background:#f5f6fa;color:#414862;border-radius:9px;border-color:transparent;white-space:normal;word-break:keep-all;font-size:clamp(12.5px,1.9cqi,14.5px);font-weight:600}
+.pickFilter .chip:hover{background:#eeebff;color:var(--deep)}
+.pickFilter .chip.on{color:white;font-weight:750;background:var(--accent);box-shadow:0 2px 5px #5136d329}
+.homeDeck>.jumpBar{display:flex;flex-direction:column;padding-bottom:10px}
+.jumpBar h2{min-height:34px;margin-bottom:4px}
+.jumpList{flex:1;flex-direction:column;align-items:stretch}
+.jumpBar button{flex:1;min-width:0;min-height:41px;text-align:left;gap:10px;position:relative;font-size:14px;color:#343950}
+.jumpBar button+button{border-top:1px solid #eff0f5}
+.jumpBar i{display:grid;place-items:center;color:#684aec;background:#f0edff;border-radius:8px;width:27px;height:27px;flex:none}
+.jumpBar i svg{width:16px;height:16px;stroke-width:2}
+.jumpBar button:nth-child(2) i{color:#068672;background:#e2f8f2}
+.jumpBar button:nth-child(3) i{color:#b9620a;background:#fff4df}
+.jumpBar strong{font-weight:670;line-height:1.4}
+.jumpBar b{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px;font-weight:750;margin-left:auto;color:var(--deep)}
+.jumpBar b.quiet{color:#73798c;font-weight:550}
+.jumpBar button>svg{color:#979eb3;width:15px;height:15px;margin-left:-6px;transition:transform .15s}
+.jumpBar button:hover,.jumpBar button:hover>svg{color:var(--deep)}
+.jumpBar button:hover>svg{transform:translateX(2px)}
+@container topicPanel (max-width:565px){
+ .pickFilter{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .pickFilter .chip{font-size:13px;min-height:36px}
+ .types{gap:5px}.types .seg button{padding-inline:11px}.types .rotate{padding-inline:5px}
+ .pickTools h2{font-size:15.5px;gap:6px}
+ .pickTools h2 svg{width:17px;height:17px}
 }
-.types{gap:7px;flex-shrink:0;flex-direction:column-reverse;justify-content:center;padding-left:17px;border-left:1px solid var(--line)}
-.types .seg button{padding:6px 15px}
+@container topicPanel (max-width:335px){
+ .types .rotateLabel{display:none}.types .rotate{width:34px}
+ .pickFilter .chip{font-size:12.5px}
+}
+@container topicPanel (max-width:274px){
+ .pickTools h2 svg{display:none}.pickTools h2{font-size:14px}
+ .types .seg button{padding-inline:8px}
+ .pickFilter{gap:5px}.pickFilter .chip{font-size:12px;padding-inline:0}
+}
+@container topicPanel (max-width:245px){
+ .pickFilter{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pickTools{flex-wrap:wrap}
+}
+@media(max-width:1220px){
+ .homeDeck,.featured{gap:14px;grid-template-columns:minmax(0,2.4fr) minmax(245px,1fr)}
+ .homeDeck>section{padding-inline:14px}
+ .jumpBar button{gap:7px;font-size:13px}
+}
+@media(max-width:1120px){
+ .homeDeck,.featured{grid-template-columns:minmax(0,1fr)}
+ .homeDeck{gap:12px}
+ .homeDeck>.jumpBar{padding:6px 0}
+ .jumpBar h2{display:none}
+ .jumpList{flex-direction:row}
+ .jumpBar button{justify-content:center;gap:8px;padding:4px 8px}
+ .jumpBar button+button{border-top:0;border-left:1px solid var(--line)}
+ .jumpBar b{margin:0}
+ .jumpBar button>svg{display:none}
+}
+@media(max-width:760px){
+ .homeDeck{margin-block:13px;gap:10px}
+ .homeDeck>section{padding:12px;border-radius:14px}
+ .types .seg button{min-height:30px}
+ .pickTools{margin-bottom:10px}
+ .jumpBar button{flex-direction:column;gap:3px;font-size:12.5px;line-height:1.35;padding:3px 0}
+ .jumpBar i{display:none}
+ .jumpBar b{font-size:12px}
+}
+@media(max-width:367px){
+ .homeDeck>section{padding-inline:9px}
+ .jumpBar button{font-size:11.5px}
+}
 .subtle{font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;color:#5c637b;padding:6px 3px}
 .subtle:hover{color:var(--deep)}
 .subtle svg{width:16px;height:16px}
-.featured{display:grid;grid-template-columns:minmax(0,2.45fr) minmax(272px,1fr);gap:20px;align-items:start}
+.featured{align-items:start}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
 .trio .fewer{grid-column:1/-1}
 .pick{overflow:hidden;min-width:0;display:flex;flex-direction:column;transition:box-shadow .2s,transform .2s}
@@ -250,7 +321,6 @@ dialog:has(.planningTop){width:min(540px,94vw)}
 .previewNote{background:#edeafe;color:#4932a9;margin-top:20px;font-size:14px;padding:16px 18px;border-radius:13px}
 @media(min-width:981px) and (max-height:790px){
  .home .hero{min-height:124px;padding-block:15px}
- .pickBar{margin-block:15px}
 }
 @media(max-height:790px){
  nav{padding-block:3px 8px}
@@ -259,21 +329,20 @@ dialog:has(.planningTop){width:min(540px,94vw)}
 }
 @media(min-width:1221px){
  :root{--side:224px;--bar:68px;--pad:32px}
- .trio{gap:16px}.featured{gap:20px}
+ .trio{gap:16px}
  .pulseRow .miniTitle{font-size:14px}.pulseRow .miniScore{font-size:12.5px}.pulseTitle h2{font-size:18px}
  .coverText{font-size:17px}
 }
 @media(max-width:1220px){
  :root{--side:197px;--pad:22px}
  nav{padding-inline:11px}nav button{font-size:13.5px;gap:9px}.logo{padding-left:19px}
- .featured{gap:14px;grid-template-columns:minmax(0,2.4fr) minmax(245px,1fr)}
  .trio{gap:12px}.pickFoot{padding:0 9px 10px;gap:5px}.pickMeasures{padding:12px 9px 10px;gap:3px}.pickFoot button{font-size:12px;gap:4px}.audience{font-size:13px}
  .pulse{padding:13px 15px 7px}.pulseRow{gap:8px;grid-template-columns:13px 36px 1fr;padding:4px 0}.sidepic{width:36px;height:40px}
  .pulseTitle h2{font-size:16px}.pulse .basis{margin:0 0 6px}
- .coverLink{padding:13px}.pickFilter{gap:7px}.pickFilter .chip{font-size:12.5px;padding:7px 11px}
+ .coverLink{padding:13px}
 }
 @media(max-width:1120px){
- .featured{grid-template-columns:1fr}.pulseRow{grid-template-columns:20px 40px 1fr}.sidepic{width:40px;height:46px}
+ .pulseRow{grid-template-columns:20px 40px 1fr}.sidepic{width:40px;height:46px}
  .pulseRow>span:last-child{display:flex;align-items:center;justify-content:space-between;gap:12px}.pulseRow .miniScore{flex-shrink:0}.pulseRow .miniTitle{font-size:14px}.pulse{padding:15px 18px 10px}
  .pickFoot{padding:0 12px 13px}.pickMeasures{padding:12px}
  .hero .waves{width:75%}.hero p{max-width:55%}.resultRow .actions{max-width:185px}
@@ -284,15 +353,14 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  header,main{margin-left:0}header{gap:12px}main{padding-top:18px}#burger,.mobileBrand,aside .closeRail{display:flex;align-items:center;justify-content:center;gap:5px}
  .closeRail{position:absolute;right:10px;top:14px}.mobileBrand b{font-size:21px}.mobileBrand svg{width:28px;height:32px}.mobileBrand{white-space:nowrap;margin-right:7px}
  .sync b{display:none}.searchbar{max-width:350px}.sync{font-size:12px}.sep{margin:0 2px}
- .types{gap:8px}.trendWrap{gap:10px}.trendItem{padding:11px}.trendThumb{width:44px;height:56px}
- .sync .countUnit{display:none}.hero{min-height:135px;padding:20px 25px}.pickBar{margin:15px 0}
+ .trendWrap{gap:10px}.trendItem{padding:11px}.trendThumb{width:44px;height:56px}
+ .sync .countUnit{display:none}.hero{min-height:135px;padding:20px 25px}
 }
 @media(max-width:760px){
  :root{--pad:16px}
  .sync,.sep,kbd{display:none}.hero{padding:19px 21px}.hero p{max-width:68%;font-size:12px}.hero h1{font-size:26px}
  .trio{gap:10px}.cover{aspect-ratio:.75}.pickMeasures{padding:9px}.pickFoot{padding:0 9px 10px}
- .pickFoot svg,.types .rotateLabel{display:none}.pickFoot button{font-size:12px}
- .subtle.rotate{background:#fff;border:1px solid var(--line);padding:8px;border-radius:9px}
+ .pickFoot svg{display:none}.pickFoot button{font-size:12px}
  .trendWrap{grid-template-columns:1fr}.trendItem{padding:10px 14px}.trendThumb{width:48px;height:52px}
  .resultRow{gap:13px;flex-wrap:wrap}.resultRow .actions{max-width:none;justify-content:flex-start;width:100%}
  .resultInfo h2{font-size:15px}.resultThumb{width:70px}.resultThumb.long{width:94px}
@@ -305,9 +373,7 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  .mobileBrand b{display:none}.mobileBrand{margin:0}.mobileBrand svg{width:25px;height:30px}header{gap:9px}.searchbar{height:35px;padding:0 9px;gap:6px}.searchbar input{font-size:13px}
  .profile{max-width:70px;font-size:12px}.profile svg{display:none}.right{gap:6px}.right .pill,header .act{font-size:12px;padding:7px 9px}.right .iconBtn{padding:5px}
  .hero{min-height:131px;border-radius:16px;padding:15px 17px}.hero .waves{width:90%;right:-22%;opacity:.95}.hero h1{font-size:24px;margin:5px 0 3px}.hero h1 svg{width:20px;height:20px;margin-left:4px}.hero .today{font-size:11px;gap:5px}
- .hero p{font-size:12px;color:#ece9ff;max-width:61%}.pickBar{flex-wrap:wrap;gap:11px;margin:13px 0}.pickFilter{order:2;flex:0 0 100%;gap:6px}
- .pickFilter .chip{font-size:12px;padding:6px 10px;min-height:33px}
- .types{width:100%;flex-direction:row-reverse;justify-content:space-between;padding-left:0;border:0}.types .rotateLabel{display:inline}.subtle.rotate{border:0;background:transparent;padding:5px}.types .seg button{font-size:12px;padding:5px 17px}
+ .hero p{font-size:12px;color:#ece9ff;max-width:61%}
  .trio{display:flex;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;gap:12px;padding:0 var(--pad);margin:0 calc(-1 * var(--pad));scroll-padding:0 var(--pad)}
  .pick{flex:0 0 min(69vw,245px);scroll-snap-align:start}.pick:only-child{margin:auto}.trio .fewer{width:100%}.featured{grid-template-columns:minmax(0,1fr);gap:17px}
  .pick:hover{transform:none}.coverText{font-size:17px}.pickFoot svg{display:inline}.pickFoot{padding:0 12px 12px}.pickMeasures{padding:12px}.daily{font-size:12px}.audience{font-size:14px}
@@ -317,7 +383,7 @@ dialog:has(.planningTop){width:min(540px,94vw)}
  .pageTitle{margin-bottom:16px}.pageTitle p{font-size:13px}.appbar{flex-wrap:wrap}.favbar{margin-bottom:12px}.favbar button{white-space:nowrap;font-size:12px}.panel{margin-bottom:14px}
 }
 @media(max-width:390px){
- .mobileBrand{display:none}.right .pill,header .act{padding:6px}.hero p{max-width:72%}.pickFilter .chip{padding-inline:9px}.pickFoot svg{display:none}
+ .mobileBrand{display:none}.right .pill,header .act{padding:6px}.hero p{max-width:72%}.pickFoot svg{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 dialog:has(.insight){width:min(638px,95vw);padding:22px 25px;scrollbar-width:thin;overscroll-behavior:contain}
@@ -499,7 +565,7 @@ dialog .flex .pill{flex-shrink:0}.memberState{overflow-wrap:anywhere}
 .homeStrip,.homeStrip span,.homeStrip button{display:flex;align-items:center;white-space:nowrap;gap:7px;font-size:13px;font-weight:650;color:#555977}
 .homeStrip{gap:18px}.homeStrip span:not(:only-child){border-right:1px solid var(--line);padding-right:18px}
 .homeStrip svg{width:17px;color:#6952da}.homeStrip b,.homeStrip button:hover{color:var(--deep)}
-main:has(.spotlight){padding-top:calc(var(--bar) + 18px)}
+main:has(.spotlight){padding-top:18px}
 .spotlight{overflow:hidden;isolation:isolate;position:relative;padding:22px 3.3%;border-radius:20px;color:white;background:radial-gradient(ellipse 44% 135% at 75% 44%,#7154e6 0%,#4a32ad 48%,transparent 90%),linear-gradient(108deg,#191636,#322471 56%,#322279)}
 .spotlight .waves{width:85%;height:110%;position:absolute;right:0;top:-5%;opacity:.45;z-index:-2;stroke:none}
 .spotlight .reels{position:absolute;right:2%;top:0;height:100%;width:43%;stroke:none;pointer-events:none;z-index:-1}
@@ -517,10 +583,8 @@ main:has(.spotlight){padding-top:calc(var(--bar) + 18px)}
 .searchInfo{position:absolute;bottom:3px;left:3.4%;font-size:11px;color:#eeeaff;display:none;line-height:1.3}
 .spotsearch:focus-within+.searchInfo{display:block}
 
-.home .pickBar{margin-block:15px}
 @media(min-width:1000px){
  .spotlight{padding-block:16px 22px}.spotlight h1{margin-bottom:11px;font-size:32px}.spotsearch{height:46px}
- .home .pickBar{margin-block:13px}
  .home .pick .cover{width:100%;aspect-ratio:.795}
 }
 @media(max-width:1230px){.homeStrip span:not(:only-child){display:none}.homeStrip{gap:13px}}
@@ -531,8 +595,8 @@ main:has(.spotlight){padding-top:calc(var(--bar) + 18px)}
  .spotsearch button{padding:0 20px}.spotlight .reels{width:43%;height:95px;right:0;top:0}
  .spotlight .waves{width:98%;right:-19%}.spotsearch input{font-size:16px}.spotsearch input::placeholder{font-size:14px}
  .spotlight:has(.spotsearch:focus-within){padding-bottom:12px}
- .searchInfo{position:static;margin:8px 2px 0}.home .pickBar{margin-block:12px}
- main:has(.spotlight){padding-top:calc(var(--bar) + 13px)}
+ .searchInfo{position:static;margin:8px 2px 0}
+ main:has(.spotlight){padding-top:13px}
 }
 @media(max-width:500px){
  .spotlight h1{font-size:24px}.welcome{font-size:11.5px}.welcome span{max-width:35%}
@@ -717,17 +781,6 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 @media(min-width:981px) and (max-width:1220px){:root{--side:224px;--pad:32px}}
 @media(min-width:610px) and (max-width:760px){.trio.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
-.jumpBar{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px;margin-top:15px}
-.jumpBar button{background:#fff;border:1px solid #e4e5ef;border-radius:15px;padding:14px;display:flex;align-items:center;text-align:left;gap:11px;min-width:0;transition:border-color .15s,box-shadow .15s}
-.jumpBar button:hover{border-color:#ab9bfd;box-shadow:0 4px 14px #422aa010}
-.jumpBar i{display:grid;place-items:center;width:37px;height:37px;flex-shrink:0;border-radius:11px;color:#6141e7;background:#f0edff}
-.jumpBar button:nth-child(2) i{color:#068372;background:#e1f8f1}
-.jumpBar button:nth-child(3) i{color:#b76411;background:#fff3dd}
-.jumpBar strong,.jumpBar small{display:block;word-break:keep-all}
-.jumpBar strong{font-size:15px;font-weight:780;color:#24243c;line-height:1.35}
-.jumpBar small{margin-top:4px;font-size:12px;color:#666b84;line-height:1.45}
-.jumpBar b{display:flex;align-items:center;white-space:nowrap;font-size:13px;margin-left:auto;color:#5c43d1}
-.jumpBar b svg{width:15px}
 .pickReason{font-size:12px;font-weight:700;line-height:1.55;padding:0 14px 9px;word-break:keep-all;color:#5945c8}
 .pickReason svg{width:13px;height:13px;vertical-align:-2px;margin-right:5px}
 .bell{position:relative;flex:none}
@@ -744,16 +797,7 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 .newsTags i{width:7px;height:7px;border-radius:100%;background:#6644ed}
 .bulletin{margin:20px 0}
 .videoFacts .measured{color:#067964;font-weight:700}
-@media(max-width:1200px){
-  .jumpBar button{gap:8px;padding:12px}.jumpBar small{font-size:11.5px}.jumpBar i{width:30px;height:30px}
-  .jumpBar strong{font-size:14px}.jumpBar b{font-size:12px}
-}
-@media(max-width:960px){
-  .jumpBar button{flex-wrap:wrap;gap:6px}.jumpBar i{display:none}.jumpBar small{display:none}.jumpBar{gap:7px;grid-template-columns:1.15fr 1fr 1fr}
-}
 @media(max-width:630px){
-  .jumpBar{margin-top:10px}.jumpBar button{padding:10px 6px;flex-direction:column;justify-content:center;text-align:center;border-radius:10px;gap:4px}
-  .jumpBar strong{font-size:12.5px}.jumpBar b{margin:0;height:16px}.jumpBar b svg{width:12px}
   .noticeHead{padding:15px}.noticeHead .row{flex-wrap:wrap}.noticeHead h2{font-size:18px}
   .noticeTabs{gap:6px}.noticeTabs .chip{font-size:12px;padding:7px 10px}
   .pickReason{padding:0 10px 9px;font-size:11.5px}
@@ -897,11 +941,17 @@ function todayTools(){
   if(!auth)return ''
   const small=data.filter(breakout).length
   const rising=data.filter(a=>isShort(a)&&a.day>0).length
-  return `<div class="jumpBar" aria-label="빠른 탐색">
-    <button onclick="finderViews.focus(1)"><i>${icon(1)}</i><span><strong>작은 채널 100만+</strong><small>구독자 1만 이하 · 조회수 100만 이상</small></span><b>${small.toLocaleString('ko-KR')}개 ${icon(12)}</b></button>
-    <button onclick="finderViews.focus(2)"><i>${icon(3)}</i><span><strong>24시간 급상승</strong><small>${rising?'최근 하루 조회수 증가순':'비교 기록 수집 중'}</small></span><b>${rising?rising.toLocaleString('ko-KR')+'개':''} ${icon(12)}</b></button>
-    <button onclick="go(6)"><i>${icon(6)}</i><span><strong>관심 채널 알림</strong><small>${mem.c.length?'새 영상 · 24시간 급상승':'채널을 저장하고 소식을 받으세요'}</small></span><b>${unread.length?unread.length+'개':''} ${icon(12)}</b></button>
-  </div>`
+  const shortCount=small.toLocaleString('ko-KR')+'편'
+  const growthCount=rising?rising.toLocaleString('ko-KR')+'편':'집계 중'
+  const alertHint=mem.c.length?'저장한 채널의 새 영상과 24시간 급상승 소식':'채널을 저장하고 소식을 받으세요'
+  return `<section class="jumpBar" aria-label="빠른 탐색">
+    <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4 14h7l-.5 8L20 10h-7z"/></svg>빠른 탐색</h2>
+    <div class="jumpList">
+      <button title="구독자 1만 명 이하 · 조회수 100만 회 이상 쇼츠" onclick="finderViews.focus(1)"><i>${icon(1)}</i><strong>작은 채널 100만+</strong><b>${shortCount}</b>${icon(12)}</button>
+      <button title="약 24시간 동안 조회수가 많이 늘어난 쇼츠" onclick="finderViews.focus(2)"><i>${icon(3)}</i><strong>24시간 급상승</strong><b>${growthCount}</b>${icon(12)}</button>
+      <button title="${alertHint}" onclick="go(6)"><i>${icon(6)}</i><strong>관심 채널 알림</strong><b class="${unread.length?'':'quiet'}">${unread.length.toLocaleString('ko-KR')}건</b>${icon(12)}</button>
+    </div>
+  </section>`
 }
 function mapRow([id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,channelId]){
   const check=model.video_formats?.[id]
@@ -1363,14 +1413,16 @@ function pickTopic(k,value){
 }
 function pickBar(count){
   const buttons=topics.map((name,i)=>`<button type="button" id="pick-cat-${i}" class="chip ${cat===i?'on':''}" aria-pressed="${cat===i}" onclick="pickTopic('cat',${i})">${name}</button>`)
-  return `<div class="pickBar">
-    <div class="pickFilter" role="group" aria-label="추천 주제">
-      <div class="topicRow">${buttons.slice(0,8).join('')}</div>
-      <div class="topicRow">${buttons.slice(8).join('')}</div>
+  return `<section class="pickBar" aria-labelledby="pickTitle">
+    <div class="pickTools">
+      <h2 id="pickTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/></svg>추천 주제</h2>
+      <div class="types">
+        <div class="seg" role="group" aria-label="영상 형식">${['쇼츠','롱폼'].map((s,i)=>`<button id="pick-mode-${i}" class="${mode===i?'on':''}" aria-pressed="${mode===i}" onclick="pickTopic('mode',${i})">${s}</button>`).join('')}</div>
+        ${count>1?`<button class="subtle rotate" aria-label="다른 추천 보기" title="다른 추천 보기" onclick="pickOffset=(pickOffset+1)%${count};render()">${icon(19)}<span class="rotateLabel">다른 추천</span></button>`:''}
+      </div>
     </div>
-    <div class="types">${count>1?`<button class="subtle rotate" aria-label="다른 추천 보기" onclick="pickOffset=(pickOffset+1)%${count};render()">${icon(19)}<span class="rotateLabel">다른 추천</span></button>`:''}
-      <div class="seg" role="group" aria-label="영상 형식">${['쇼츠','롱폼'].map((s,i)=>`<button id="pick-mode-${i}" class="${mode===i?'on':''}" aria-pressed="${mode===i}" onclick="pickTopic('mode',${i})">${s}</button>`).join('')}</div>
-    </div></div>`
+    <div class="pickFilter" role="group" aria-label="추천 주제">${buttons.join('')}</div>
+  </section>`
 }
 function channelsNow(pool){
   if(!auth)return ''
@@ -1471,8 +1523,8 @@ function home(query=""){
   const pool=mode?[...new Map([...liveRows,...data].filter(isRegular).map(a=>[a.id,a])).values()]:data.filter(a=>isShort(a)||((!verified||dramas.has(a.id))&&shortCandidate(a)))
   const filtered=pool.filter(a=>rx[cat].test(a.text))
   const {show:rows,pages,dramaIds}=pickSix(filtered)
-  return `${spotlight(query)}${todayTools()}
-    ${pickBar(pages)}
+  return `${spotlight(query)}
+    <div class="homeDeck">${pickBar(pages)}${todayTools()}</div>
     <section class="featured"><div class="trio ${rows.length>3?'six':''}">
     ${rows.length>=3?rows.map((a,i)=>poster(a,i,dramaIds.has(a.id))).join(''):rows.length?`<div class="fewer">${rows.map(card).join('')}</div>`:`<div class="panel empty fewer">${mode?'이 주제의 롱폼이 아직 없어요.':auth?'이 주제에 맞는 영상이 아직 없어요.':'이 주제의 미리보기가 아직 없어요.'}
       <br><br><button class="act" onclick="${cat?"pickTopic('cat',0)":mode?"pickTopic('mode',0)":"go(2)"}">${cat?'전체 주제 보기':mode?'쇼츠 보기':'영상 검색'}</button></div>`}</div>
