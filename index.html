@@ -162,7 +162,11 @@ dialog h2 small{font-size:11px;font-weight:700;background:#f2efff;color:var(--de
 .jumpBar button>svg{color:#979eb3;width:15px;height:15px;margin-left:-6px;transition:transform .15s}
 .jumpBar button:hover,.jumpBar button:hover>svg{color:var(--deep)}
 .jumpBar button:hover>svg{transform:translateX(2px)}
-@container topicPanel (max-width:565px){
+@container topicPanel (min-width:520px) and (max-width:577px){
+ .pickFilter{column-gap:5px}
+ .pickFilter .chip{font-size:12px;letter-spacing:-.45px;padding-inline:0}
+}
+@container topicPanel (width < 520px){
  .pickFilter{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
  .pickFilter .chip{font-size:13px;min-height:36px}
  .types{gap:5px}.types .seg button{padding-inline:11px}.types .rotate{padding-inline:5px}
