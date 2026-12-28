@@ -347,7 +347,7 @@ const finderViews = (() => {
     const since=(model.server_time?model.server_time*1000:Date.now())-durations[s.days]*864e5;
     const dateOf=a=>KST(local?a.last:a.pub)||0;
     const results=pool.filter(a=>
-      (s.mode===2||(s.mode===1?a.d>180:a.d>0&&a.d<=180))&&
+      (s.mode===2||(s.mode===1?isRegular(a):shortCandidate(a)))&&
       (!s.channel||s.channel===a.c)&&
       (remote||!s.region||a.country===regions[s.region])&&
       (remote||words.every(w=>a.text.includes(w)))&&
@@ -380,11 +380,12 @@ const finderViews = (() => {
       empty('조건에 맞는 영상이 없어요',s.cap?'최대 구독자 수를 제한 없음으로 바꿔 보세요.':'기간을 늘리거나 다른 검색어를 입력해 보세요.','finderViews.clear()','조건 초기화'));
   }
   function trending(){
-    const rows=auth?data.filter(a=>(s.mode===2||(s.mode===1?a.d>180:a.d<=180))&&(s.sort!==0||a.speed>0))
+    const rows=auth?data.filter(a=>(s.mode===2||(s.mode===1?isRegular(a):isShort(a)))&&(s.sort!==0||a.speed>0))
       .sort([byDaily,byViews,(a,b)=>b.last.localeCompare(a.last)][s.sort]):[];
     const bar=`<div class="fd-pane fd-toolbar">${chips('mode',['쇼츠','롱폼','전체'],'영상 형식','fd-segments')}${chips('sort',['급등순','조회수순','최신순'],'정렬 기준')}${refresh}</div>`;
     if(!auth)return bar+gate();
     if(!rows.length){
+      if(s.mode===0)return bar+empty('표시할 급상승 쇼츠가 없어요','세로 또는 정사각형으로 확인된 최대 3분 영상을 표시합니다.','finderViews.allVideos()','전체 영상 보기');
       const live=s.mode===1;
       return bar+empty('조건에 맞는 영상이 없어요',live?'통합 검색에서 롱폼을 찾아보세요.':'형식이나 정렬 기준을 넓혀 보세요.',live?'finderViews.liveLong()':'finderViews.allVideos()',live?'롱폼 검색':'전체 영상 보기');
     }
@@ -392,12 +393,12 @@ const finderViews = (() => {
     const tiles=rows.slice(0,s.limit).map((a,i)=>`<article class="fd-tile">
       <a class="fd-picture" target="_blank" rel="noopener" href="${esc(link(a))}" aria-label="${esc(a.t)} 유튜브에서 보기">
         <span>${esc(a.c)}</span><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${esc(a.id)}/hqdefault.jpg" onerror="this.remove()">
-        <b class="fd-position">${i+1}</b>${a.d?`<time>${Math.floor(a.d/60)}:${String(a.d%60).padStart(2,'0')}</time>`:''}
+        <b class="fd-position">${i+1}</b>${lengthFor(a)}
       </a>${saveButton(a,'v')}
       <div class="fd-cap"><button onclick="analyze(${a.i})" title="${esc(a.t)}">${esc(a.t)}</button><small>${esc(a.c)}</small><b>조회수 ${num(a.v)}회</b>
         <div class="fd-caps ${a.speed>0?'fd-plus':''}">${a.speed>0?arrow:''}일평균 ${delta(a.speed)}</div>
       </div></article>`).join('');
-    return bar+heading('영상',rows.length,`<span class="fd-note">${note}</span>`)+`<div class="fd-board ${s.mode===1?'fd-long':''}">${tiles}</div>`+more(rows.length);
+    return bar+heading('영상',rows.length,`<span class="fd-note">${s.mode===0?'세로·정사각형 영상 · 최대 3분 · ':''}${note}</span>`)+`<div class="fd-board ${s.mode===1?'fd-long':''}">${tiles}</div>`+more(rows.length);
   }
   function channelRows(ranking){
     if(!auth)return [];
@@ -409,15 +410,15 @@ const finderViews = (() => {
       if(s.bracket&&a.sub==null)continue;
       if(ranking){
         if(![true,a.sub<1e6,a.sub<1e5,a.sub<1e4,a.sub>=1e6][s.bracket])continue;
-        if(s.mode===1&&a.d>180||s.mode===2&&a.d<=180)continue;
+        if(s.mode===1&&!shortCandidate(a)||s.mode===2&&!isRegular(a))continue;
       }else{
         if(![true,a.sub<1e4,a.sub>=1e4&&a.sub<5e4,a.sub>=5e4&&a.sub<=1e5][s.bracket])continue;
-        if(s.mode===0&&a.d>180||s.mode===1&&a.d<=180)continue;
+        if(s.mode===0&&!shortCandidate(a)||s.mode===1&&!isRegular(a))continue;
       }
       let g=groups.get(a.c);
       if(!g){g={a,n:0,speed:null,sub:null,short:false,long:false};groups.set(a.c,g);}
       g.n++;if(a.v>g.a.v)g.a=a;
-      if(a.d>180)g.long=true;else g.short=true;
+      if(isRegular(a))g.long=true;else if(shortCandidate(a))g.short=true;
       if(a.speed!=null)g.speed=(g.speed||0)+a.speed;
       if(a.sub!=null)g.sub=a.sub;
     }

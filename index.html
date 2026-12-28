@@ -784,8 +784,13 @@ const date=s=>Date.parse(s.replace(' ','T')+'+09:00')
 const kst=s=>s?new Date(s*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'없음'
 const stateName=s=>({pending:'승인 대기',approved:'승인 완료',suspended:'이용 정지',confirmed:'결제 승인',rejected:'반려'})[s]||'미신청'
 function mapRow([id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,channelId]){
+  const check=model.video_formats?.[id]
+  const measured=Number.isInteger(check?.[0])&&check[0]>0
+  const kind=check?(measured?check[1]:'unknown'):''
+  if(measured)d=check[0]
+  if(!Number.isInteger(d)||d<0)d=0
   let days=(date(last)-date(first))/864e5, speed=days>0?(v-old)/days:null
-  let a={id,t,c,v,d,last,first,old,k,sub,pub,likes,comments,country,channelId,i:all.length,speed,text:(t+' '+c+' '+k).toLowerCase(),n:1,med:v}
+  let a={id,t,c,v,d,kind,last,first,old,k,sub,pub,likes,comments,country,channelId,i:all.length,speed,text:(t+' '+c+' '+k).toLowerCase(),n:1,med:v}
   all.push(a)
   return a
 }
@@ -799,7 +804,7 @@ function ingest(m){
   for(let s of m.saved)if(!all.some(a=>a.id===s.video_id)){
     mapRow([s.video_id,s.title,s.channel_title,s.view_count,0,s.timestamp,s.timestamp,s.view_count,s.keyword,null,'',s.like_count,s.comment_count,'',''])
   }
-for(let g of groups.values()){let vs=g.map(a=>a.v).sort((a,b)=>a-b),med=(vs[Math.floor((vs.length-1)/2)]+vs[Math.floor(vs.length/2)])/2;for(let a of g){a.med=med;a.n=auth?g.length:0;a.rank=(a.d>0&&a.d<=180?1.5:0)+(/[가-힣]/.test(a.t)?3:0)+(/추천템|애착템|꿀템|내돈내산|최애템|쇼핑|화장품|뷰티|립밤|왓츠인/.test(a.t)?2:0)+Math.log10(1+a.v)+Math.log10(1+Math.max(0,a.speed||0))+(g.length>=3?Math.min(2,Math.log10((a.v+1)/(med+1))):0)-Math.min(4,(recent-date(a.last))/864e5/7)}}
+for(let g of groups.values()){let vs=g.map(a=>a.v).sort((a,b)=>a-b),med=(vs[Math.floor((vs.length-1)/2)]+vs[Math.floor(vs.length/2)])/2;for(let a of g){a.med=med;a.n=auth?g.length:0;a.rank=(shortCandidate(a)?1.5:0)+(/[가-힣]/.test(a.t)?3:0)+(/추천템|애착템|꿀템|내돈내산|최애템|쇼핑|화장품|뷰티|립밤|왓츠인/.test(a.t)?2:0)+Math.log10(1+a.v)+Math.log10(1+Math.max(0,a.speed||0))+(g.length>=3?Math.min(2,Math.log10((a.v+1)/(med+1))):0)-Math.min(4,(recent-date(a.last))/864e5/7)}}
 }
 function post(type,extra={}){window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...extra},location.origin)}
 function toast(msg,wait=3600){
@@ -837,7 +842,15 @@ function save(i,type){
 function saveKeyword(s){if(requireMember())send('mark',{kind:'k',val:s})}
 function chan(i){if(requireMember())openChannel(all[i].c)}
 function set(key,v){if(key==='cat')cat=v;if(key==='mode')mode=v;limit=12;render()}
-function link(a){return 'https://www.youtube.com/watch?v='+a.id}
+// Rankings require evidence of a square or vertical video. Keyword search
+// and recommendations may also contain new, duration-only results.
+function isShort(a){
+  const kind=a.kind??model.video_formats?.[a.id]?.[1] // chart points use compact rows
+  return kind==='short'&&a.d>0&&a.d<=180
+}
+function shortCandidate(a){return isShort(a)||(!a.kind&&a.d>0&&a.d<=180)}
+function isRegular(a){return a.kind==='regular'||(!a.kind&&a.d>180)}
+function link(a){return 'https://www.youtube.com/'+(isShort(a)?'shorts/':'watch?v=')+a.id}
 function why(a){return (a.speed!==null?`첫 수집 이후 조회수가 ${num(Math.abs(a.v-a.old))}회 ${a.v>=a.old?'늘었어요':'줄었어요'}. 일평균 변화는 ${num(a.speed)}회예요.`:`${a.d?a.d+'초 ':''}영상이 조회수 ${num(a.v)}회를 기록했어요. 수집 기록이 1회라 증가 속도는 아직 알 수 없어요.`)}
 function compare(a){return auth&&a.n>=3&&a.med?`이 채널에서 수집한 영상 ${a.n}개의 조회수 중앙값(${num(a.med)}회) 대비 ${(a.v/a.med).toFixed(1)}배예요.`:a.k?`검색 키워드 · ${esc(a.k.split('|').slice(0,3).join(' · '))}`:'채널 내 비교를 위한 영상이 더 필요해요.'}
 // Keep the full source title in the heading and the copied note. Never splice
@@ -1150,14 +1163,14 @@ function measures(a){
 const toolsFor=a=>`<button class="mini" onclick="analyze(${a.i})">${icon(4)}분석</button><button class="mini mint" onclick="plan(${a.i})">${icon(17)}기획 노트</button>`
 function card(a){
   return `<article class="resultRow">
-    <a class="resultThumb ${a.d>180?'long':''}" href="${esc(link(a))}" target="_blank" rel="noopener" aria-label="유튜브에서 재생">${imageTag(a)}</a>
+    <a class="resultThumb ${isRegular(a)?'long':''}" href="${esc(link(a))}" target="_blank" rel="noopener" aria-label="유튜브에서 재생">${imageTag(a)}</a>
     <div class="resultInfo"><button class="resultBy" onclick="chan(${a.i})">${esc(a.c)} ${a.d?' · '+lengthFor(a):''}${a.sub!=null?' · 구독자 '+num(a.sub)+'명':''}</button>
       <h2><a href="${esc(link(a))}" target="_blank" rel="noopener">${titleFor(a)}</a></h2>${measures(a)}</div>
     <div class="flex actions">${markVideo(a)}${toolsFor(a)}</div>
   </article>`
 }
 function poster(a,i,drama=false){
-  return `<article class="pick"><div class="cover ${a.d>180?'long':''}">${imageTag(a,true)}
+  return `<article class="pick"><div class="cover ${isRegular(a)?'long':''}">${imageTag(a,true)}
     <a class="coverLink" href="${esc(link(a))}" target="_blank" rel="noopener" aria-label="${esc(a.t)} 유튜브에서 재생">
       <span class="playBtn">${icon(21)}</span>${drama&&model.drama_names?.[a.id]?`<span class="seriesTitle">${esc(model.drama_names[a.id])}</span>`:''}<h2 class="coverText">${titleFor(a)}</h2>
       <div class="coverBy">${icon(21)}<span>${esc(a.c)}</span>${lengthFor(a)}</div>
@@ -1165,6 +1178,7 @@ function poster(a,i,drama=false){
     ${measures(a)}<div class="pickFoot">${toolsFor(a)}</div></article>`
 }
 function pulseBoard(pool,count=5){
+  if(!mode)pool=pool.filter(isShort)
   const scored=pool.filter(a=>a.speed>0).sort((a,b)=>b.speed-a.speed||b.v-a.v)
   const rated=!!scored.length
   const rows=(rated?scored:[...pool].sort((a,b)=>b.v-a.v)).slice(0,count)
@@ -1292,7 +1306,7 @@ function pickSix(filtered){
   return {show,pages,dramaIds:usedIds}
 }
 function home(query=""){
-  const pool=mode?[...new Map([...liveRows,...data].filter(a=>a.d>180).map(a=>[a.id,a])).values()]:data.filter(a=>a.d<=180)
+  const pool=mode?[...new Map([...liveRows,...data].filter(isRegular).map(a=>[a.id,a])).values()]:data.filter(shortCandidate)
   const filtered=pool.filter(a=>rx[cat].test(a.text))
   const {show:rows,pages,dramaIds}=pickSix(filtered)
   return `${spotlight(query)}
@@ -1302,7 +1316,7 @@ function home(query=""){
       <br><br><button class="act" onclick="${cat?"pickTopic('cat',0)":mode?"pickTopic('mode',0)":"go(2)"}">${cat?'전체 주제 보기':mode?'쇼츠 보기':'영상 검색'}</button></div>`}</div>
       ${pulseBoard(filtered,rows.length>3?10:5)}</section>
     ${auth?channelsNow(filtered):`<div class="row previewNote"><b>${model.user?'미리보기 중입니다.':'신규 가입 즉시 7일 무료!'} 회원은 수집 영상 ${model.count.toLocaleString('ko-KR')}개를 검색하고 저장할 수 있어요.</b><button class="mini" onclick="requireMember()">${model.user?'이용 상태 확인':'로그인'}</button></div>`}
-    <p class="guideNote">최근 수집 ${esc(latest||'기록 없음')} KST · ${mode?'3분 초과 영상':'3분 이하 또는 길이 미확인 영상'} 기준 · 일평균 변화는 첫 수집과 최근 수집 사이의 조회수 차이로 계산합니다.</p>`
+    <p class="guideNote">최근 수집 ${esc(latest||'기록 없음')} KST · ${mode?'일반 영상':'재생 시간 3분 이하의 쇼츠 후보'} 기준 · 일평균 변화는 첫 수집과 최근 수집 사이의 조회수 차이로 계산합니다.</p>`
 }
 function access(type='login'){
   const owner=type==='owner', join=type==='register'
@@ -1541,7 +1555,7 @@ function settings(){
 function guide(){
   return `<section class="panel copy"><h1>숏파 이용 가이드</h1>
   <div class="tips"><h3>1. 오늘의 숏파 픽</h3><p>분야를 선택하고 썸네일을 눌러 YouTube 원본을 확인하세요. 분석에서 채널별 최근 영상 최대 30개의 조회수와 선택 영상의 수집 이력을 볼 수 있습니다. 막대를 누르면 정확한 조회수가 표시됩니다. 기획 노트에서는 맞춤 제안, 비교형, 퀴즈형 중 하나를 골라 20초 촬영 구성을 편집하고 복사할 수 있습니다. 수정한 내용은 창을 닫기 전에 복사하세요.</p></div>
-  <div class="tips"><h3>2. 채널과 소재 발굴</h3><p>홈에서 키워드를 입력해 통합 검색을 시작하세요. 같은 조건의 결과는 6시간 동안 공유합니다. 검색용 키가 없거나 한도에 도달해도 저장된 자료에서 검색할 수 있습니다. 수집 영상 탭에서는 기존 자료만 검색합니다.  3분 이하 영상을 쇼츠 후보로 분류하므로 가로 영상도 포함될 수 있습니다.</p></div>
+  <div class="tips"><h3>2. 채널과 소재 발굴</h3><p>홈에서 키워드를 입력해 통합 검색을 시작하세요. 같은 조건의 결과는 6시간 동안 공유합니다. 검색용 키가 없거나 한도에 도달해도 저장된 자료에서 검색할 수 있습니다. 검색과 추천에서는 화면 비율을 확인하기 전에도 3분 이하 영상을 쇼츠 후보로 보여 줍니다. 급상승 쇼츠는 재생 시간과 화면 비율을 확인한 세로·정사각형 영상으로 한정합니다. 라이브와 형식 미확인 영상은 급상승의 ‘전체’에서 확인하세요.</p></div>
   <div class="tips"><h3>3. 급상승 영상과 채널 랭킹</h3><p>일평균 조회수 변화는 첫 수집과 최근 수집 사이의 조회수 차이를 경과 일수로 나눈 값입니다. 한 번만 관측된 영상은 증가 속도를 표시하지 않습니다. 같은 이름의 채널은 함께 집계될 수 있습니다.</p></div>
   <div class="tips"><h3>4. 꾸준히 관찰하기</h3><p>북마크 버튼으로 영상을 저장하고 분석 화면에서 채널을 저장하세요. 저장한 채널 소식에서는 숏파가 수집한 영상 중 게시일이 확인된 최근 일주일의 영상을 볼 수 있어요.</p></div>
   <div class="tips"><h3>5. 그래프와 업로드 패턴</h3><p>채널 통계는 최근 공개 영상 중 확인된 최대 50개가 기준입니다. 주 평균은 첫 게시일과 마지막 게시일 사이의 업로드 간격으로 계산합니다. 3분 이하 비율은 길이를 확인한 영상 기준이며 가로 영상도 포함됩니다. ‘숏파 수집분’은 저장한 영상만 집계합니다. 이 영상 추이는 실제 수집 기록 중 최대 30개를 시간 순서대로 보여 줍니다.</p></div>
@@ -1726,7 +1740,7 @@ window.addEventListener('message',e=>{
   else if(firstRender&&m.open_account&&!m.user&&!m.admin)access('login')
   else if(firstRender&&auth&&m.open_analysis&&page===0){
     // Use only the viewer's accessible rows. Prefer a full, current channel chart.
-    const featured=data.filter(a=>a.d<=180&&model.channel_charts?.[observedChannel(a)]?.videos?.length)
+    const featured=data.filter(a=>shortCandidate(a)&&model.channel_charts?.[observedChannel(a)]?.videos?.length)
     const selected=featured.find(a=>model.channel_charts[observedChannel(a)].videos.slice(0,30).some(v=>v[0]===a.id)
       &&model.channel_charts[observedChannel(a)].videos.length>=30)||featured[0]||data[0]
     if(selected)analyze(selected.i)

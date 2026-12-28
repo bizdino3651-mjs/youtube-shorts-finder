@@ -74,10 +74,11 @@ def profiles(revision):
     try:
         doc = json.loads(PROFILES.read_text(encoding="utf-8"))
         if isinstance(doc.get("channels"), dict) and isinstance(doc.get("map"), dict):
-            return doc["channels"], doc["map"]
+            formats = doc.get("formats")
+            return doc["channels"], doc["map"], formats if isinstance(formats, dict) else {}
     except (OSError, ValueError, AttributeError):
         pass
-    return {}, {}
+    return {}, {}, {}
 
 
 @st.cache_resource
@@ -149,9 +150,13 @@ else:
         model["rows"] = model["rows"] + additional
         if model["active"]:
             model["count"] = len(model["rows"])
-    channels, vid_channels = profiles(PROFILES.stat().st_mtime_ns if PROFILES.exists() else None)
+    channels, vid_channels, formats = profiles(PROFILES.stat().st_mtime_ns if PROFILES.exists() else None)
     # Restrict preview charts to the same video and channel IDs as the preview.
     shown = model["rows"] + model.get("live", [])
+    model["video_formats"] = {
+        r[0]: info[:2] for r in shown
+        if isinstance(info := formats.get(r[0]), list) and len(info) == 3
+    }
     model["channel_map"] = {r[0]: vid_channels[r[0]] for r in shown if r[0] in vid_channels}
     shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
     model["channel_charts"] = {c: channels[c] for c in shown_channels if c and c in channels}
