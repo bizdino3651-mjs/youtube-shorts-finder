@@ -14,20 +14,28 @@ const urlReport = (() => {
   function stage(value,submit=false){
     stagedId=idFrom(value)
     const note=$('sp-before-note')
-    if(note)note.textContent=stagedId?'주소가 준비됐습니다. 로그인하면 바로 분석합니다.':
-      submit?'공개 유튜브 쇼츠 주소를 확인해 주세요.':'주소를 먼저 넣고 로그인하면 자동으로 분석합니다.'
-    if(stagedId&&submit)$('visitorId')?.focus()
+    if(note)note.textContent=stagedId?'가입하거나 로그인하면 이 쇼츠를 자동으로 분석합니다.':
+      submit?'공개 유튜브 쇼츠 URL을 확인해 주세요.':''
+    if(stagedId&&submit)access('register')
     else if(submit)$('sp-before')?.focus()
   }
   function guestForm(){
-    return `<section class="sp-before" aria-label="쇼츠 주소 분석">
-      <div class="sp-before-title"><strong>쇼츠 주소 분석</strong><button onclick="timingHub.demo()">분석 예시 보기 ${icon(12)}</button></div>
+    return `<section class="sp-before" aria-labelledby="sp-before-heading">
+      <div class="sp-before-title"><h2 id="sp-before-heading">쇼츠 타이밍 분석</h2><button type="button" onclick="timingHub.demo()">분석 예시 보기 ${icon(12)}</button></div>
       <form onsubmit="event.preventDefault();urlReport.stage($('sp-before').value,true)">
-        <input id="sp-before" type="text" aria-label="유튜브 쇼츠 주소" placeholder="유튜브 쇼츠 주소를 붙여넣으세요" autocomplete="off" inputmode="url" maxlength="2048" value="${stagedId?'https://youtube.com/shorts/'+stagedId:''}" oninput="urlReport.stage(this.value)">
-        <button class="act" type="submit">로그인 후 분석</button>
+        <div class="sp-link-field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4m-6 1-2 2a4 4 0 1 0 5 6l3-3m2-3 2-2a4 4 0 1 0-5-6l-3 3"/></svg>
+          <input id="sp-before" type="text" aria-label="유튜브 쇼츠 URL" aria-describedby="sp-before-note" placeholder="분석할 유튜브 쇼츠 URL을 입력하세요" autocomplete="off" inputmode="url" maxlength="2048" value="${stagedId?'https://youtube.com/shorts/'+stagedId:''}" oninput="urlReport.stage(this.value)">
+        </div>
+        <small role="status" id="sp-before-note">${stagedId?'가입하거나 로그인하면 이 쇼츠를 자동으로 분석합니다.':''}</small>
+        <button class="act" type="submit" aria-haspopup="dialog" aria-controls="box" aria-describedby="sp-trial-info">로그인 후 분석 ${icon(12)}</button>
       </form>
-      <small role="status" id="sp-before-note">${stagedId?'주소가 준비됐습니다. 로그인하면 바로 분석합니다.':'주소를 먼저 넣고 로그인하면 자동으로 분석합니다.'}</small>
-      <div class="sp-before-tags"><span>채널 평균 대비</span><span>시간당 조회수</span><span>후속편 타이밍</span></div>
+      <small id="sp-trial-info">회원가입 화면이 열립니다 · 신규 가입 시 7일 무료</small>
+      <div class="sp-before-tags">
+        <span>${icon(4)}채널 성과 비교</span>${icon(12)}
+        <span>${icon(3)}조회수 추세 분석</span>${icon(12)}
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l4 2"/></svg>업로드 타이밍</span>
+      </div>
     </section>`
   }
   function stop(){watching='';auto=false;remaining=next=0}

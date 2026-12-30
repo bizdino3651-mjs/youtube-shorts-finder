@@ -136,35 +136,58 @@
 }
 
 /* Keep the comparison entry point visible before and after sign-in. */
-.sp-before{margin:24px 0 10px;padding:20px;background:white;border:1px solid #dcd5ff;border-radius:18px;box-shadow:0 6px 24px #392bc408;min-width:0}
+.sp-before{--inset:clamp(16px,3.65cqi,24px);margin:25px 0 0;padding:var(--inset) var(--inset) 0;background:white;border:1px solid #dedaf6;border-radius:20px;box-shadow:0 10px 32px -10px #43329018;min-width:0}
 .sp-before-title,.sp-before-title button,.sp-before form,.sp-before-tags{display:flex;align-items:center}
-.sp-before-title{justify-content:space-between;gap:8px;margin-bottom:13px}
-.sp-before-title strong{font-size:19px;font-weight:850;letter-spacing:-.6px}
+.sp-before-title{justify-content:space-between;gap:8px;margin-bottom:15px;flex-wrap:wrap}
+.sp-before-title h2{font-size:19px;font-weight:850;letter-spacing:-.6px}
 .sp-before-title button,.sp-see{font-size:13px;color:#593bd1;font-weight:750;gap:4px}
 .sp-before-title button svg{width:15px;height:15px}
-.sp-before form{gap:8px}
-.sp-before input{flex:1 1 0;width:100%;min-width:0;padding:0 12px;height:44px;border-radius:10px;font-size:14px;background:#f8f8fe;color:#191832;border:1px solid #dfdfee}
-.sp-before .act{height:44px;white-space:nowrap;font-size:14px;padding:0 16px;border-radius:10px}
-.sp-before small{display:block;font-weight:550;color:#646683;font-size:13px;line-height:1.5;margin-top:8px}
-.sp-before-tags{gap:6px;flex-wrap:wrap;margin-top:15px}
-.sp-before-tags span{font-size:12px;line-height:1.45;font-weight:650;background:#f2efff;color:#573fc3;border-radius:7px;padding:5px 10px}
+.sp-before-title button:hover{text-decoration:underline;text-underline-offset:3px}
+.sp-before form{flex-direction:column;align-items:stretch;gap:12px}
+.sp-link-field{min-width:0;position:relative}
+.sp-link-field>svg{position:absolute;top:50%;left:12px;transform:translateY(-50%);color:#7968c6;pointer-events:none}
+.sp-before input{width:100%;min-width:0;margin:0;padding:0 10px 0 38px;height:48px;border-radius:11px;font-size:14px;background:#f9f9fe;color:#191832;border:1px solid #dfdfee}
+.sp-before input::placeholder{color:#71758b}
+.sp-before input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px #efedff}
+.sp-before .act{display:flex;align-items:center;justify-content:center;gap:6px;height:48px;white-space:nowrap;font-size:16px;padding:0 18px;border-radius:11px;background:linear-gradient(110deg,#6d50f7,#5535db)}
+.sp-before .act svg{stroke-width:2.4}
+.sp-before .act:hover{background:#4e31c9}
+.sp-before small{display:block;font-weight:500;color:#646683;font-size:13px;line-height:1.5}
+#sp-trial-info{margin-top:10px;text-align:center}
+#sp-before-note:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sp-before-tags{justify-content:space-evenly;gap:6px;margin:19px calc(-1 * var(--inset)) 0;padding:16px 10px;background:linear-gradient(110deg,#f8f7ff,#f4f2ff 58%,#effcf9);border-top:1px solid #ece9f9;border-radius:0 0 20px 20px}
+.sp-before-tags span{display:flex;align-items:center;gap:7px;line-height:1.45;font-size:clamp(12px,2.25cqi,14px);font-weight:700;color:#444263;text-align:center}
+.sp-before-tags>svg{width:14px;height:14px;color:#aeaac9}
+.sp-before-tags span svg{width:18px;height:18px;color:#7155ed;stroke-width:2.1}
+.sp-before-tags span:last-child,.sp-before-tags span:last-child svg{color:#087a69}
 .sp-demo .insightBar small{border-radius:7px;color:#7a5005;background:#fff2d5;padding:4px 8px;font-size:12px;white-space:nowrap}
 .sp-demo .tm-plot{padding:8px;margin-block:10px}
 .sp-demo .tm-detail h3{font-size:17px}
 .sp-demo .tm-detail{padding-top:13px}
 .sp-demo>.act{width:100%}
 .sp-url .sp-see{margin-left:10px;font-size:12px}
-@media(max-width:530px){
- .sp-before{padding:14px;margin-top:17px}
- .sp-before-title strong{font-size:16px}
+@container (max-width:490px){
+ .sp-before{margin-top:18px;--inset:15px}
+ .sp-before-title{margin-bottom:12px}
+ .sp-before-title h2{font-size:16px}
  .sp-before-title button{font-size:12px}
- .sp-before form{flex-wrap:wrap}
- .sp-before input{flex-basis:100%;font-size:16px}
- .sp-before input::placeholder{font-size:14px}
- .sp-before .act{width:100%;height:38px}
- .sp-before-tags{gap:4px;margin-top:10px}
- .sp-before-tags span{font-size:11px;padding:4px 6px}
+ .sp-before form{gap:10px}
+ .sp-before input{font-size:16px;height:45px}
+ .sp-before input::placeholder{font-size:clamp(12px,4cqi,14px)}
+ .sp-before .act{width:100%;height:44px}
+ .sp-before-tags{gap:0;margin-top:14px;padding:12px 4px}
+ .sp-before-tags span{flex-direction:column;gap:4px;font-size:clamp(11px,3.5cqi,13px)}
+ .sp-before-tags>svg{width:11px}
  .sp-before small{font-size:12px}
+}
+@container (max-width:330px){
+ .sp-link-field>svg{display:none}
+ .sp-before input{padding-left:10px}
+ .sp-before-title h2{font-size:15px}
+ .sp-before-title button{font-size:11.5px;gap:1px}
+ .sp-before-tags span{font-size:11px}
+}
+@media(max-width:530px){
  .sp-demo .tm-split{flex-wrap:wrap;gap:5px}
  .sp-url .sp-see{display:block;margin:6px 0 0}
 }

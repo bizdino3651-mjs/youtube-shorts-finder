@@ -101,6 +101,7 @@ dialog label{display:block;color:#545973;font-size:13px;font-weight:700}
 dialog input{font-weight:500;font-size:16px;margin:6px 0 15px}
 dialog .act{width:100%;font-size:15px;padding:12px}
 dialog .row{margin-bottom:14px}
+dialog .videoHandoff{line-height:1.65;margin:-6px 0 16px;word-break:keep-all}
 dialog .seg{display:flex;margin-bottom:20px}dialog .seg button{flex:1;padding:9px;font-size:14px}
 .close{border-radius:9px;color:var(--sub);padding:4px;font-size:18px;font-weight:500}
 dialog h2 small{font-size:11px;font-weight:700;background:#f2efff;color:var(--deep);padding:4px 8px;border-radius:6px;vertical-align:middle}
@@ -669,11 +670,26 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 .publicBrand i{width:7px;height:7px;background:#0bb899;box-shadow:0 0 0 4px #11ceac14;border-radius:50%;margin-right:3px}
 .publicBrand time{font-variant-numeric:tabular-nums;color:#464d68}
 .introGrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(355px,1fr);grid-template-rows:auto 1fr;gap:0 clamp(38px,5.6vw,81px);margin-top:clamp(46px,5.3vw,70px);align-items:start}
-.introPitch{grid-area:1/1}.introBody{grid-area:2/1;min-width:0}
-.introPitch h1{font-weight:900;line-height:1.27;letter-spacing:-.062em;font-size:clamp(37px,3.9vw,54px)}
+.introPitch{grid-area:1/1;min-width:0;container-type:inline-size}.introBody{grid-area:2/1;min-width:0}
+.timingHero{display:flex;align-items:center;justify-content:space-between}
+.introPitch h1{font-weight:900;line-height:1.27;letter-spacing:-.062em;font-size:clamp(30px,3.9vw,54px);font-size:clamp(24px,8.25cqi,54px)}
 .introPitch em{font-style:normal;color:#6142e8;background:linear-gradient(108deg,#5135cd,#7751ff);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.introPitch p{font-size:clamp(16px,1.36vw,19px);letter-spacing:-.55px;line-height:1.73;font-weight:500;margin:20px 0 3px}
-.introPitch p b{color:#202140;font-weight:800;font-variant-numeric:tabular-nums}
+.timingArt{flex:none;width:32%;height:auto;stroke:none;pointer-events:none}
+.introPitch .timingLead{font-size:clamp(15px,2.82cqi,19px);letter-spacing:-.035em;line-height:1.68;font-weight:500;margin:16px 0 0}
+.timingLead strong{color:#353454;font-weight:730}
+.pitchTotals{display:flex;justify-content:center;align-items:center;gap:7px;color:#636980;font-size:13px;line-height:1.6;font-variant-numeric:tabular-nums;margin-top:14px}
+.pitchTotals svg{width:15px;height:15px;color:#8075b3}.pitchTotals b{font-weight:750;color:#393c59}
+@container (max-width:425px){
+ .introPitch .timingLead{margin-top:12px;font-size:clamp(14px,4.15cqi,16px);text-wrap:balance}
+ .pitchTotals{font-size:12px;gap:5px}
+}
+@container (max-width:320px){
+ .timingArt{width:28%}
+ .timingLead br{display:none}
+ .pitchTotals{flex-wrap:wrap}
+}
+@container (max-width:270px){.timingArt{display:none}}
+@media(forced-colors:active){.introPitch em{background:none;-webkit-text-fill-color:currentColor}}
 .signinArea{grid-area:1/2/3/3;position:sticky;top:28px;min-width:0;align-self:start}
 .signinPanel{background:white;border:1px solid #e7e6f4;padding:34px clamp(26px,2.9vw,40px) 27px;border-radius:25px;box-shadow:0 18px 52px -11px #46378e20,0 2px 5px #38306a05}
 .signTitle{position:relative}
@@ -740,8 +756,8 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 @media(max-height:620px){.signinArea{position:static}}
 @media(max-width:1120px){
  body.visitor main{padding-inline:4vw}.introGrid{gap:0 30px;grid-template-columns:minmax(0,1.55fr) minmax(325px,1fr)}
- .signinPanel{padding:28px 24px 24px}.introPitch h1{font-size:clamp(34px,4vw,44px)}
- .introPitch p{font-size:16px}.teaser{grid-template-columns:118px 1fr;padding:16px;gap:16px}
+ .signinPanel{padding:28px 24px 24px}
+ .teaser{grid-template-columns:118px 1fr;padding:16px;gap:16px}
  .teaserInfo h3{font-size:16px}.readTip{padding:10px}.readTip p,.readWhy{font-size:13px}
  .riserList li{gap:10px;grid-template-columns:22px 38px minmax(0,1fr) 14% 85px}
  .previewLock{font-size:12px}
@@ -749,7 +765,6 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 @media(max-width:875px){
  body.visitor main{padding-inline:5vw}.welcomePage{max-width:640px}.publicBrand{padding-top:22px}
  .introGrid{display:flex;flex-direction:column;align-items:stretch;margin-top:36px;gap:0}
- .introPitch h1{font-size:clamp(30px,7.2vw,43px)}.introPitch p{margin:14px 0 0}
  .signinArea{position:static;margin-top:26px;align-self:stretch;width:100%}.signTitle h2{font-size:22px}
  .signTitle .reels{width:108px;height:49px;right:-12px;top:-10px}
  .signinPanel{padding:23px 25px;border-radius:20px}.signTitle p{display:none}
@@ -762,7 +777,6 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
  .publicBrand .brandMark{width:29px;height:32px}.publicBrand b{font-size:23px}
  .publicBrand>div{gap:6px}.publicBrand small{font-size:9px;letter-spacing:1px;padding-top:4px}
  .publicBrand>span{font-size:11px;gap:5px}.publicBrand i{width:5px;height:5px}
- .introPitch p{font-size:14px;line-height:1.65}.pitchBreak{display:none}
  .readSection{margin-top:30px}.readHead{margin-bottom:11px}.readHead h2{font-size:18px}.readHead small{font-size:11px}
  .teaser{grid-template-columns:92px minmax(0,1fr);gap:13px;padding:14px;border-radius:16px}
  .teaserInfo{display:contents}.teaserInfo h3{font-size:15px}.teaserInfo .byline{margin:0;font-size:12px}
@@ -777,7 +791,7 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
  .publicEnd{font-size:11px;margin-top:30px;padding-bottom:70px}
 }
 @media(max-width:375px){
- .introPitch h1{font-size:27px}.publicBrand small{display:none}.introGrid{margin-top:25px}
+ .publicBrand small{display:none}.introGrid{margin-top:25px}
  .signTitle .reels{width:86px;right:-10px}
  .signinPanel{padding:18px}.publicEnd{flex-wrap:wrap;gap:12px}.readHead{flex-wrap:wrap}
  .signinArea{margin-top:18px}.previewLock{font-size:11.5px}.publicEnd span{font-size:10px}
@@ -1543,8 +1557,11 @@ function home(query=""){
 }
 function access(type='login'){
   const owner=type==='owner', join=type==='register'
-  box.innerHTML=`<div class="row"><h2>${owner?'관리자 로그인 <small>v7.0</small>':model.open_account&&!join?'내 이용 기간 확인':'숏파 계정'}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
-    ${owner?'':`<div class="seg"><button class="${join?'':'on'}" onclick="access('login')">로그인</button><button class="${join?'on':''}" onclick="access('register')">회원가입</button></div>`}
+  const forVideo=!owner&&!auth&&urlReport.staged()
+  const heading=forVideo?(join?'숏파 회원가입':'숏파 로그인'):owner?'관리자 로그인 <small>v7.0</small>':model.open_account&&!join?'내 이용 기간 확인':'숏파 계정'
+  box.innerHTML=`<div class="row"><h2>${heading}</h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+    ${owner?'':`<div class="seg"><button class="${join?'':'on'}" aria-pressed="${!join}" onclick="access('login')">로그인</button><button class="${join?'on':''}" aria-pressed="${join}" onclick="access('register')">회원가입</button></div>`}
+    ${forVideo?`<p class="desc videoHandoff">${join?'가입하면 입력한 쇼츠를 바로 분석해요. 이미 회원이라면 위에서 로그인을 선택하세요.':'로그인하면 입력한 쇼츠를 바로 분석해요.'}</p>`:''}
     ${owner&&!model.configured?'<div class="hint">관리자 비밀번호가 아직 설정되지 않았습니다. 서버 설정을 저장한 후 새로고침해 주세요.</div>':
     `<form id="authform">
       ${owner?'':'<div class="trialNote">신규 가입 즉시 7일 무료 · 자동 결제 없음</div>'}
@@ -1816,9 +1833,59 @@ function visitorRank(rows){
     <p class="riserNote">숏파가 수집한 영상별로 첫 기록부터 최근까지의 일평균 조회수 변화를 계산해 채널별로 더했습니다. 한글 채널명 기준입니다.</p>
   </section>`
 }
+function timingHero(){
+  return `<div class="timingHero">
+    <h1>내 쇼츠 성과부터<br><em>업로드 타이밍까지</em></h1>
+    <svg class="timingArt" viewBox="0 0 222 150" aria-hidden="true">
+      <defs>
+        <linearGradient id="dialEdge" x2=".75" y2=".95">
+          <stop stop-color="#e7e0ff"/><stop offset=".28" stop-color="#a391ff"/><stop offset=".72" stop-color="#754dfa"/><stop offset="1" stop-color="#4a2bc9"/>
+        </linearGradient>
+        <linearGradient id="dialFace" x2=".6" y2="1">
+          <stop stop-color="#fff"/><stop offset=".56" stop-color="#f8f6ff"/><stop offset="1" stop-color="#ddd5ff"/>
+        </linearGradient>
+        <linearGradient id="playTile" x2=".65" y2="1">
+          <stop stop-color="#b7a4ff"/><stop offset=".54" stop-color="#7857fc"/><stop offset="1" stop-color="#5934d7"/>
+        </linearGradient>
+        <linearGradient id="mintTile" x2=".8" y2="1">
+          <stop stop-color="#b6ffef"/><stop offset="1" stop-color="#33d6bd"/>
+        </linearGradient>
+        <radialGradient id="dialShadow"><stop stop-color="#8064e8" stop-opacity=".25"/><stop offset="1" stop-color="#a083fc" stop-opacity="0"/></radialGradient>
+      </defs>
+      <ellipse cx="117" cy="135" rx="92" ry="13" fill="url(#dialShadow)"/>
+      <ellipse cx="114" cy="80" rx="110" ry="31" transform="rotate(-18 114 80)" stroke="#d8cffa" stroke-width="1.3" stroke-dasharray="4 6"/>
+      <g transform="translate(119 73) rotate(10)">
+        <circle cx="5" cy="3" r="58" fill="#5036bc"/>
+        <circle r="59" fill="url(#dialEdge)" stroke="#c7bbff" stroke-width="1"/>
+        <circle r="50" fill="url(#dialFace)" stroke="#f9f7ff" stroke-width="2.5"/>
+        <g stroke="#a899f4" stroke-width="3.2">
+          <path d="M0-42v4M0 42v-4M-42 0h4M42 0h-4"/>
+          <path transform="rotate(30)" d="M0-42v2M0 42v-2M-42 0h2M42 0h-2"/>
+          <path transform="rotate(60)" d="M0-42v2M0 42v-2M-42 0h2M42 0h-2"/>
+        </g>
+        <path d="M0-29V0L21 11" stroke="#583bd3" stroke-width="6.5"/>
+        <circle r="6" fill="#7655f8" stroke="#f7f5ff" stroke-width="1.6"/>
+      </g>
+      <g transform="translate(60 103) rotate(-12)">
+        <rect x="-30" y="-20" width="64" height="49" rx="15" fill="#4930bf"/>
+        <rect x="-32" y="-24" width="64" height="49" rx="15" fill="url(#playTile)" stroke="#ddd3ff" stroke-width="1.5"/>
+        <path d="M-7-10Q-7-13-4-11L11-2Q14 0 11 2L-4 11Q-7 13-7 10Z" fill="#fff"/>
+      </g>
+      <g transform="translate(174 37) rotate(10)">
+        <rect x="-19" y="-17" width="44" height="39" rx="12" fill="#14b5a2"/>
+        <rect x="-21" y="-20" width="44" height="39" rx="12" fill="url(#mintTile)" stroke="#d4fff6" stroke-width="1.5"/>
+        <path d="M-11 6L-3-2 2 3 12-7M4-7H12V1" stroke="#205174" stroke-width="3.4"/>
+      </g>
+      <path fill="#2fcfb2" d="M48 21Q49 33 60 33Q49 34 48 46Q47 34 36 33Q47 33 48 21"/>
+      <path fill="#a093ff" d="M63 10Q64 17 70 18Q64 19 63 26Q62 19 56 18Q62 17 63 10M191 90Q192 100 201 101Q192 102 191 112Q190 102 181 101Q190 100 191 90"/>
+    </svg>
+  </div>
+  <p class="timingLead">쇼츠 주소 하나로 영상의 성장 흐름과<br> <strong>다음 업로드 시점</strong>을 똑똑하게 분석해 드립니다.</p>`
+}
 function guestPage(){
   const o=model.overview||{}
   const features=[
+    [11,'쇼츠 타이밍','시간당 조회수가 정점을 지난 뒤 얼마나 줄었는지 보고 후속편을 올릴 시점을 가늠해 보세요.'],
     [2,'영상 검색','키워드를 입력하고 조회수, 구독자 수, 게시 기간으로 원하는 쇼츠를 좁혀 보세요.'],
     [1,'작은 채널 100만+','구독자 1만 명 이하 채널에서 조회수 100만 회를 기록한 쇼츠를 찾으세요.'],
     [3,'24시간 급상승','약 하루 간격으로 확인한 실제 조회수 증가량을 비교해 보세요.'],
@@ -1832,13 +1899,14 @@ function guestPage(){
       ${o.stamp?`<span><i></i>최근 수집 <time>${esc(o.stamp.slice(5,16).replace('-','.'))}</time></span>`:''}
     </div>
     <div class="introGrid">
-      <section class="introPitch"><h1>쇼츠 주소 하나로<br><em>내 영상 성과 비교</em></h1>
+      <section class="introPitch">
+        ${timingHero()}
         ${urlReport.guestForm()}
-        <p>${o.videos?`유튜브 채널 <b>${o.channels.toLocaleString('ko-KR')}개</b>에서 모은 영상 <b>${o.videos.toLocaleString('ko-KR')}개</b>를 분석해 <br class="pitchBreak">`:''}작은 채널에서도 조회수가 빠르게 오른 쇼츠를 찾아드려요.</p>
+        ${o.videos?`<div class="pitchTotals">${icon(7)} 수집 현황 <span>채널 <b>${o.channels.toLocaleString('ko-KR')}개</b></span> · <span>영상 <b>${o.videos.toLocaleString('ko-KR')}개</b></span></div>`:''}
       </section>
       <div class="signinArea">
         <section class="signinPanel">
-          <div class="signTitle">${model.open_account?'':reelsArt}<h2>${model.open_account?'내 이용 기간 확인':'숏파 로그인'}</h2><p>로그인하고 쇼츠 비교 분석을 시작하세요.</p></div>
+          <div class="signTitle">${model.open_account?'':reelsArt}<h2>${model.open_account?'내 이용 기간 확인':'숏파 로그인'}</h2><p>로그인하고 쇼츠 타이밍 분석을 시작하세요.</p></div>
           <form id="guestLogin" onsubmit="event.preventDefault();enterShortpa()">
             <label for="visitorId">아이디</label><input id="visitorId" type="text" name="username" autocomplete="username" placeholder="아이디를 입력하세요" minlength="3" maxlength="24" value="${failed?esc($('visitorId')?.value||''):''}" required>
             <label for="visitorPw">비밀번호</label><input id="visitorPw" type="password" name="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" maxlength="256" required>
