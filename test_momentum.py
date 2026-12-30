@@ -154,6 +154,70 @@ class MomentumTest(unittest.TestCase):
         self.assertFalse(pulse.running)
         self.assertEqual(pulse.stamp, NOW-2*H)
         self.assertEqual(pulse.snapshot[vid(1)][0]["views"], 1_000_500)
+        self.assertEqual(pulse.status()["state"], "delayed")
+
+    def test_fast_leading_group_and_subscriber_cache_share_a_persistent_budget(self):
+        rows = [video(i) for i in range(100)]
+        formats = {r[0]: [30, "short"] for r in rows}
+        pulse = m.Pulse(self.store, "mock")
+        for age in (600, 300, 0):
+            pulse._refresh(rows, formats, {}, NOW-age)
+        self.assertEqual([len(c.kwargs["id"].split(",")) for c in self.fetch.call_args_list
+                          if c.args[1] == "videos"], [50, 50, 50, 50, 50])
+        self.assertEqual(sum(c.args[1] == "channels" for c in self.fetch.call_args_list), 2)
+        self.assertEqual(pulse.status(), dict(state="ready", size=98, interval=300, last=NOW))
+        self.assertEqual(len(pulse.snapshot[vid(1)]), 3)
+        self.assertEqual(len(pulse.snapshot[vid(99)]), 2)
+        self.assertEqual(pulse.snapshot[vid(1)][-1]["subs"], 10000)
+        restored = m.Pulse(self.store, "mock")
+        # NOW is Pacific midnight. Only the two most recent calls count today.
+        with patch("momentum.PULSE_CALLS", 2):
+            restored._refresh(rows, formats, {}, NOW+300)
+            self.assertEqual(restored.status()["state"], "limited")
+            self.assertEqual(restored.stamp, NOW)
+            self.assertEqual(self.fetch.call_count, 7)
+
+    def test_second_batch_timeout_preserves_the_first_batch(self):
+        rows = [video(i) for i in range(100)]
+        pulse = m.Pulse(self.store, "mock")
+        self.fetch.side_effect = [fake_api("mock", "videos", id=",".join(vid(i) for i in range(50))),
+                                  ValueError("delayed")]
+        pulse._refresh(rows, {r[0]: [30,"short"] for r in rows}, {}, NOW)
+        self.assertEqual(pulse.status()["state"], "partial")
+        self.assertEqual(pulse.status()["size"], 48)
+        self.assertEqual(len(pulse.snapshot), 48)
+        self.assertEqual(self.fetch.call_count, 2)
+
+    def test_url_reconciles_windows_and_preserves_closest_actual_interval(self):
+        row = video(1, views=10000, age=0)
+        row[6:8] = [m.clock(NOW-720*H), 100]
+        data = member([row])
+        stamp, week, month = row[5], m.clock(NOW-168*H), row[6]
+        old = m.clock(NOW-10*60)
+        archive = {"7d": {vid(1): [8600, week, old]}, "30d": {vid(1): [9500, month, old]}}
+        data["window_growth"] = archive
+        data["timeline"][vid(1)] = [(m.clock(NOW-24*H), 4000), (old,9600), (stamp,10000)]
+        recent = [[m.clock(NOW-300), 10010], [stamp,10000]]
+        m.refresh_growth(data, dict(row=row, recent=recent))
+        self.assertEqual(data["ticks"][vid(1)], [-10,recent[0][0],stamp])
+        self.assertEqual(data["growth24"][vid(1)][0], 6000)
+        self.assertEqual(data["window_growth"]["7d"][vid(1)], [9000,week,stamp])
+        self.assertEqual(data["window_growth"]["30d"][vid(1)], [9900,month,stamp])
+        self.assertEqual(archive["7d"][vid(1)], [8600, week, old])
+        data["server_time"] = NOW+6*H+1
+        m.refresh_growth(data)
+        self.assertEqual(data["growth24"], {})
+        self.assertEqual(data["window_growth"], {"7d":{}, "30d":{}})
+
+    def test_thinning_does_not_turn_five_minutes_into_an_hour(self):
+        current = member([video(1, views=100, age=48)])
+        snapshot = {vid(1): [dict(stamp=NOW-i*300, views=2000-i*3, seconds=30, kind="short",
+                            published=PUBLISHED, cid=cid(1)) for i in reversed(range(385))]}
+        m.merge_pulse(current, snapshot, {}, NOW)
+        m.refresh_growth(current)
+        self.assertEqual(current["ticks"][vid(1)], [3, m.clock(NOW-300),m.clock(NOW)])
+        self.assertEqual(current["growth24"][vid(1)][0], 864)
+        self.assertLessEqual(len(current["timeline"][vid(1)]), 30)
 
     def test_merge_uses_actual_window_and_does_not_modify_shared_inputs(self):
         rows = [video(1), video(2), video(3), video(4), video(5)]

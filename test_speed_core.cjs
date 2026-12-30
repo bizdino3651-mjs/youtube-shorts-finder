@@ -15,6 +15,26 @@ const defaultRow = {
 }
 const peers = [1,2,3].map(n => ({...defaultRow,id:'v'+String(n).padStart(10,'0'),v:n*10000}))
 const model = {server_time:now/1000}
+test('only observed deltas anchored to this row survive, including signed corrections',()=>{
+  const a={...defaultRow,pub:at(800).toISOString()}
+  const config={...model,ticks:{[id]:[-100,k(5/60),k(0)]},growth24:{[id]:[850,k(24),k(0)]},
+    window_growth:{'7d':{[id]:[950,k(162),k(0)]},'30d':{[id]:[5000,k(732),k(0)]}}}
+  const v=core.measured(config,a)
+  assert.equal(v.tick.delta,-100)
+  assert.equal(v.tick.hours,5/60)
+  assert.equal(v.day.delta,850)
+  assert.equal(v.week.delta,950)
+  assert.equal(v.month.delta,5000)
+  assert.equal(core.measured(config,defaultRow).week,undefined)
+  assert.equal(core.measured(config,{...a,last:k(1)}).tick,undefined)
+  assert.equal(core.measured({...config,server_time:model.server_time+6*3600+1},a).day,undefined)
+  config.window_growth['7d'][id][1]=k(161)
+  config.window_growth['30d'][id][1]=k(733)
+  config.ticks[id][0]=a.v+1
+  assert.equal(core.measured(config,a).week,undefined)
+  assert.equal(core.measured(config,a).month,undefined)
+  assert.equal(core.measured(config,a).tick,undefined)
+})
 function run(points, changes={}, others=peers, config={}) {
   const entries = points.map(([hoursAgo,views]) => [k(hoursAgo),views])
   const a = {...defaultRow, first:entries[0][0], old:entries[0][1],
@@ -251,4 +271,68 @@ test('apply seven-day cap, deduplicate peers and enforce observation constraints
   const large = Array.from({length:25},(_,i)=>({...older[0],id:'v'+String(i).padStart(10,'0')}))
   assert.equal(run([[0,120000]],{pub:at(1200).toISOString()},large).matched.length,20)
   assert.equal(run([[0,120000]],{pub:''}).observedAgeHours,null)
+})
+
+test('cumulative curve aligns each actual observation by elapsed age and preserves the source', () => {
+  const a = Object.freeze({...defaultRow, pub:at(48).toISOString(), first:k(44), old:80, last:k(8), v:1200})
+  const group = peers.map((r,i) => ({...r, pub:at(240).toISOString(), first:k(236), old:(i+1)*10, v:90000}))
+  const timeline = {[a.id]:[[k(50),1],[k(28),500],[k(28),470],[k(8),5000],[k(2),8000]]}
+  group.forEach((peer,i) => {
+    timeline[peer.id] = [[k(199),6000],[k(200),(i+1)*400]]
+    if (i < 2) timeline[peer.id].push([k(220),200])
+  })
+  const snapshots = JSON.stringify(timeline)
+  const calc = core.create({...model,timeline},[a,...group,group[0],
+    {...group[0],id:'wrong',channelId:'UC'+'Z'.repeat(22)},
+    {...group[0],id:'other',kind:'regular'}])
+  const curve = calc.curve(a)
+  assert.equal(curve.published,+at(48))
+  assert.deepEqual(Array.from(curve.points,p=>({...p})),[
+    {time:+at(44),stamp:k(44),views:80,average:20,samples:3},
+    {time:+at(28),stamp:k(28),views:470,average:null,samples:2},
+    {time:+at(8),stamp:k(8),views:1200,average:800,samples:3}
+  ])
+  const v = calc(a)
+  assert.equal(curve.points.at(-1).average,v.ageAvg)
+  assert.equal(curve.points.at(-1).samples,v.matched.length)
+  assert.notEqual(curve.points[0],v.observations[0])
+  assert.equal('average' in v.observations[0],false)
+  assert.equal(JSON.stringify(timeline),snapshots)
+})
+
+test('one-point curve distinguishes measured zero from insufficient or unverified peers', () => {
+  const a = {...defaultRow, first:k(0), old:0, v:0, pub:k(96)}
+  const group = peers.map(r=>({...r, first:k(0), old:0, v:0}))
+  const calc = core.create(model,[a,...group])
+  const curve = calc.curve(a)
+  assert.equal(curve.points.length,1)
+  assert.equal(curve.published,+at(96))
+  assert.equal(curve.points[0].views,0)
+  assert.equal(curve.points[0].samples,3)
+  assert.equal(curve.points[0].average,0)
+  assert.equal(calc(a).ageMultiple,null)
+  const sparse = core.create(model,[a,...group.slice(0,2)]).curve(a).points[0]
+  assert.equal(sparse.average,null)
+  assert.equal(sparse.samples,2)
+  for (const target of [{...a,kind:'unknown'},{...a,channelId:''}]) {
+    const single = core.create(model,[target,...group]).curve(target).points[0]
+    assert.equal(single.average,null)
+    assert.equal(single.samples,0)
+  }
+})
+
+test('unknown upload date retains actual points only, invalid observation windows stay empty', () => {
+  for (const pub of ['', 'invalid', undefined]) {
+    const a = {...defaultRow,pub}
+    const curve = core.create(model,[a,...peers]).curve(a)
+    assert.equal(curve.published,null)
+    assert.equal(curve.points.length,2)
+    assert(curve.points.every(p=>p.samples===0 && p.average===null))
+  }
+  for (const change of [{pub:at(-1).toISOString()},{last:k(-1)},{v:null}]) {
+    const a = {...defaultRow,...change}
+    const curve = core.create(model,[a,...peers]).curve(a)
+    assert.equal(curve.published,null)
+    assert.equal(curve.points.length,0)
+  }
 })

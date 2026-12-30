@@ -7,6 +7,26 @@ const SPVelocity = (() => {
   const pubTime = s => typeof s === 'string' && /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(s)
     ? Date.parse(s) : kst(s)
 
+  // Never rescale a short interval into daily growth. A delta must end at
+  // this exact reading, not at another cached row of the same public video.
+  function measured(model,a) {
+    const last=kst(a.last), age=(model.server_time*1000-last)/HOUR
+    const result={age:Number.isFinite(age)&&age>=0?age:null}
+    const pairs=[
+      ['tick',model.ticks?.[a.id],0,1],['day',model.growth24?.[a.id],22,26],
+      ['week',model.window_growth?.['7d']?.[a.id],162,174],
+      ['month',model.window_growth?.['30d']?.[a.id],708,732]
+    ]
+    for(const [key,pair,min,max] of pairs){
+      if(!Array.isArray(pair)||pair[2]!==a.last||!Number.isSafeInteger(pair[0]))continue
+      const hours=(last-kst(pair[1]))/HOUR
+      if(!(age>=0&&age<=6&&hours>0&&hours>=min&&hours<=max))continue
+      if(!count(a.v)||!count(a.v-pair[0])||kst(pair[1])<pubTime(a.pub))continue
+      result[key]={delta:pair[0],hours,start:pair[1],end:pair[2]}
+    }
+    return result
+  }
+
   // Work backwards so that a new ten-minute reading does not become an
   // exaggerated hourly estimate. Never span a counter correction or a gap.
   function windows(points) {
@@ -168,6 +188,9 @@ const SPVelocity = (() => {
       return matched
     }
 
+    const matchedMean = matches => matches.length >= 3
+      ? matches.reduce((sum, r) => sum + r.views, 0) / matches.length : null
+
     function calculate(a) {
       if (cache.has(a)) return cache.get(a)
       const {last, pub, valid, points} = history(a)
@@ -211,7 +234,7 @@ const SPVelocity = (() => {
       const avg = sampleN >= 3 ? peers.reduce((total,r) => total + r.v, 0) / sampleN : null
       const multiple = avg > 0 && valid ? a.v / avg : null
       const matched = matchedPeers(group, a.id, observedAgeHours)
-      const ageAvg = matched.length >= 3 ? matched.reduce((sum,r) => sum + r.views, 0) / matched.length : null
+      const ageAvg = matchedMean(matched)
       const ageMultiple = ageAvg > 0 ? a.v / ageAvg : null
       // Legacy rows also use 0/0 for hidden counts. Don't invent a 0% rate.
       const engagement = valid && a.v > 0 && count(a.likes) && count(a.comments) && (a.likes || a.comments)
@@ -224,7 +247,7 @@ const SPVelocity = (() => {
         : current.vph == null ? '30분 이상 떨어진 관측이 필요해요.'
         : rates.length < 3 ? '최근 24시간 안에 비슷한 길이의 구간 3개가 연속으로 필요해요.'
         : trend === NA ? '변화가 작거나 방향이 불분명해요.' : '최근 관측 구간 기준'
-      const v = {vph, peak, peakAt, peakRatio, trend, avg, multiple, sampleN, engagement,
+      const v = {vph, peak, peakAt, peakRatio, trend, recentCount:rates.length, avg, multiple, sampleN, engagement,
         observedAgeHours, matched, ageAvg, ageMultiple, lastChange, longWindow,
         ageHours, fresh, last:valid ? a.last : null, intervals, observations:points, observedN:points.length,
         verified:isShort, intervalHours:current?.hours ?? null, status, peerIds:peers.map(r=>r.id)}
@@ -234,7 +257,20 @@ const SPVelocity = (() => {
       cache.set(a, v)
       return v
     }
+
+    // Only a detail view needs a peer comparison at each measured time.
+    // Keep age matching out of list rendering and never add an upload-time zero.
+    calculate.curve = function(a) {
+      const {last, pub, valid, points} = history(a)
+      const published = valid && Number.isFinite(pub) && pub <= last ? pub : null
+      const group = verified(a) ? (byChannel.get(channel(a)) || []) : []
+      return {published, points: points.map(({time, stamp, views}) => {
+        const age = published == null ? null : (time - published) / HOUR
+        const matches = matchedPeers(group, a.id, age)
+        return {time, stamp, views, average:matchedMean(matches), samples:matches.length}
+      })}
+    }
     return calculate
   }
-  return {create}
+  return {create,measured}
 })();

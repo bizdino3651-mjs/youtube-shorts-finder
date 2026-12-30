@@ -1,6 +1,9 @@
 // Only the canonical video ID is sent to the server. Drop tracking and playlist parameters.
 const urlReport = (() => {
-  let watching='', auto=false, remaining=0, next=0
+  // The first hour resolves the start of a trend. Two subsequent hours
+  // provide comparable intervals without spending five-minute calls forever.
+  const schedule=[...Array(12).fill(5), ...Array(4).fill(30)]
+  let watching='', auto=false, remaining=0, next=0, paused=false, inFlight=''
   // Keep just the video ID in the open tab until sign-in succeeds.
   let stagedId=''
   function discard(){stagedId=''}
@@ -38,23 +41,56 @@ const urlReport = (() => {
       </div>
     </section>`
   }
-  function stop(){watching='';auto=false;remaining=next=0}
+  function stop(){
+    watching='';paused=false;remaining=next=0
+    // Ignore a delayed response after the member closed the watched video.
+    if(!inFlight)auto=false
+    if($('sp-watch'))$('sp-watch').textContent='자동 관측이 종료되었습니다.'
+  }
+  const minutes=()=>schedule[schedule.length-remaining]
+  function watchLabel(){
+    const wait=Math.max(0,Math.ceil((next-Date.now())/60000))
+    const soon=wait?'다음 확인까지 약 '+wait+'분':'다음 확인 대기 중'
+    const when=typeof clockSkew==='number'&&Number.isFinite(clockSkew)&&wait?
+      '다음 관측 '+new Date(next+clockSkew+9*3600000).toISOString().slice(5,16).replace('T',' ')+' KST 예정 · 약 '+wait+'분 후':soon
+    return when+' · 남은 관측 '+remaining+'회'
+  }
+  function watchPanel(){
+    if(!watching||!remaining)return '자동 관측이 끝났어요.'
+    const text=paused?'자동 관측 일시 정지':auto?'조회수 확인 중…':watchLabel()
+    return `<small role="status">${text}</small><button type="button" class="mini" onclick="urlReport.toggle()" ${auto?'disabled':''}>${paused?'다시 시작':'일시 정지'}</button>`
+  }
+  function toggle(){
+    if(auto||!watching||!remaining||!$('sp-watch'))return
+    paused=!paused
+    $('sp-watch').innerHTML=watchPanel()
+  }
   function result(id){
-    if(auto&&(!box.open||$('channelSave')?.dataset?.vid!==id)){stop();return}
-    if(!auto)remaining=3
+    const previous=auto, scroll=box.scrollTop
+    inFlight=''
     auto=false
+    if(previous&&(!box.open||watching!==id||$('channelSave')?.dataset?.vid!==id)){stop();return}
+    if(!previous){remaining=schedule.length;paused=false}
     watching=id
-    next=Date.now()+3600000
+    next=remaining?Date.now()+60000*minutes():0
     open(id)
+    if(previous)box.scrollTop=scroll
   }
   // Only refresh the submitted video while the report is in view.
-  // No worker or API traffic is left behind after closing the report.
+  // Closing stops these reads. Opt-in 24h tracking runs separately on the server.
   box.addEventListener?.('close',stop)
   setInterval(()=>{
-    if(!watching||auto||!remaining||document.hidden||pending||Date.now()<next)return
+    if(!watching||auto||paused||!remaining||document.hidden||pending)return
     if(!auth||!box.open||$('channelSave')?.dataset?.vid!==watching){stop();return}
+    if(Date.now()<next){
+      const status=$('sp-watch')?.querySelector('small')
+      if(status)status.textContent=watchLabel()
+      return
+    }
     auto=true
+    inFlight=watching
     remaining--
+    if($('sp-watch'))$('sp-watch').innerHTML=watchPanel()
     send('analyze_url',{vid:watching})
   },30000)
   function idFrom(text) {
@@ -76,10 +112,10 @@ const urlReport = (() => {
   }
   function form(){
     return `<form class="sp-url" onsubmit="event.preventDefault();urlReport.run($('sp-url-field').value)">
-      <label for="sp-url-field">쇼츠 주소 분석</label>
-      <input id="sp-url-field" aria-label="유튜브 쇼츠 주소" type="text" maxlength="2048" autocomplete="off" inputmode="url" placeholder="공개 쇼츠 주소를 붙여넣으세요" onpaste="urlReport.paste(event)">
-      <button class="act" type="submit">비교 분석</button>
-      <small>${model.api?'붙여넣으면 자동 분석합니다. 같은 주소는 10분간 결과를 재사용합니다.':'현재 수집된 쇼츠의 주소로 비교할 수 있습니다.'}
+      <label for="sp-url-field">쇼츠 타이밍 분석</label>
+      <input id="sp-url-field" aria-label="쇼츠 타이밍 분석용 유튜브 쇼츠 URL" type="text" maxlength="2048" autocomplete="off" inputmode="url" placeholder="분석할 유튜브 쇼츠 URL을 입력하세요" onpaste="urlReport.paste(event)">
+      <button class="act" type="submit">분석 시작하기</button>
+      <small>${model.api?'붙여넣으면 분석합니다. 조회수는 5분, 같은 채널 비교 자료는 최대 1시간 재사용합니다.':'현재 수집된 쇼츠의 주소로 비교할 수 있습니다.'}
       ${page===11?'<button class="sp-see" type="button" onclick="timingHub.demo()">분석 예시 보기</button>':'<button class="sp-see" type="button" onclick="go(11)">쇼츠 타이밍 열기 →</button>'}</small>
     </form>`
   }
@@ -102,8 +138,33 @@ const urlReport = (() => {
     if(!vid)return toast('유튜브의 공개 쇼츠 주소를 입력해 주세요.')
     if(pending)return toast('처리 중인 요청이 있습니다. 잠시 후 다시 시도해 주세요.')
     if(!model.api)return open(vid)
+    auto=false;inFlight=''
     toast('조회수와 같은 채널의 다른 쇼츠를 비교하고 있어요…',0)
     send('analyze_url',{vid})
+  }
+  const activeJob=job=>job&&!['done','unavailable'].includes(job.status)
+  const showTime=t=>new Date(t*1000+9*3600000).toISOString().slice(5,16).replace('T',' ')
+  function background(a){
+    if(!auth||!Array.isArray(model.watch24))return ''
+    const job=model.watch24.find(x=>x.vid===a.id)
+    if(!activeJob(job)&&(!model.api||model.analyzed_id!==a.id))return ''
+    const on=activeJob(job)
+    return `<section class="tm-overnight"><div class="tm-split"><b>${on?'24시간 추적 중':'창을 닫아도 24시간 추적'}</b>
+      <button class="mini" type="button" onclick="send('${on?'watch24_stop':'watch24_start'}',{vid:$('channelSave').dataset.vid})">${on?'추적 중지':'24시간 추적 시작'}</button></div>
+      <small>${on?'추적 종료 예정 '+showTime(job.until)+' KST · 쇼츠 타이밍에서 확인':'선택한 영상만 매시간 확인합니다. 최대 5편까지 등록할 수 있습니다.'}
+      숏파 서버가 가동 중이고 조회 한도가 남아 있을 때만 수집합니다.</small></section>`
+  }
+  function trackerList(){
+    if(!auth||!model.watch24?.length)return ''
+    const messages={waiting:'첫 관측 대기',ok:'추적 중',delayed:'확인 지연',limited:'한도 도달',done:'기간 종료',unavailable:'공개 상태 확인 필요'}
+    const jobs=model.watch24.filter(j=>/^[\w-]{11}$/.test(j.vid))
+    return `<section class="tm-overnight"><h3>24시간 추적 · ${jobs.filter(activeJob).length}편 진행 중</h3>
+      ${jobs.map(job=>{
+        const a=all.find(x=>x.id===job.vid),on=activeJob(job)
+        return `<div class="tm-split"><div><button class="sp-see" type="button" onclick="urlReport.run('https://youtube.com/shorts/${job.vid}')">${a?titleFor(a):esc(job.vid)}</button>
+          <small>${messages[job.status]||'상태 확인 중'}${job.checked?' · 마지막 관측 '+showTime(job.checked):''}${on?' · 다음 '+showTime(job.next_at):''} (KST)</small></div>
+          <button type="button" class="mini" onclick="send('watch24_stop',{vid:'${job.vid}'})">${on?'추적 중지':'목록에서 삭제'}</button></div>`
+      }).join('')}</section>`
   }
   function compare(a,v,pool,calc){
     if(watching&&a.id!==watching)stop()
@@ -120,23 +181,17 @@ const urlReport = (() => {
         <tbody><tr><td>선택한 쇼츠</td><td>${age(v.observedAgeHours)}</td><td>${fmt(a.v)}</td></tr>
         ${matched.map(p=>{const b=group.get(p.id);return `<tr><td>${b?'<button class="tm-keytitle" onclick="analyze('+b.i+')">'+titleFor(b)+'</button>':esc(p.id)}</td><td>${age(p.ageHours)}</td><td>${fmt(p.views)}</td></tr>`}).join('')}</tbody></table></div>`:''}</details>`
     const panel=peers.length?`<details><summary>누적 조회수 참고 · ${peers.length+1}편 중 조회수 ${rank}위</summary>
-      <p>게시 후 경과 시간이 서로 달라 이 순위와 배수는 타이밍 판정에서 제외합니다. ${v.avg==null?'':'다른 '+peers.length+'편의 누적 평균 '+fmt(v.avg)+'회'+(v.multiple==null?'':' · '+v.multiple.toLocaleString('ko-KR',{maximumFractionDigits:2})+'배')}</p>
+      <p>게시 후 경과 시간이 서로 달라 이 순위는 타이밍 판정에서 제외합니다. 배수는 비슷한 시점의 기록으로만 계산합니다.</p>
       <div class="tm-scroll"><table><thead><tr><th>비교 영상</th><th>경과일</th><th>조회수</th><th>평균 VPH</th></tr></thead>
       <tbody>${[a,...peers].map(b=>{const p=calc(b);return `<tr><td>${b===a?'<b>선택한 쇼츠</b>':'<button class="tm-keytitle" onclick="analyze('+b.i+')">'+titleFor(b)+'</button>'}</td><td>${fmt(p.observedAgeHours==null?null:p.observedAgeHours/24)}</td><td>${fmt(b.v)}</td><td>${fmt(p.vph)}</td></tr>`}).join('')}</tbody></table></div></details>`:''
-    const follow={
-      '초기신작-관찰':'게시 48시간까지는 첫 반응을 더 관찰하세요.',
-      '폭주정점-보류':'같은 소재의 후속편은 미리 준비하고, 다음 관측에서 속도가 꺾이는지 확인하세요.',
-      '투입적기':'이 소재로 후속편을 검토하세요. 원편에서 다루지 않은 질문이나 비교 장면을 첫 컷으로 써 보세요.',
-      '저성과-후순위':'같은 소재를 반복하기 전에 첫 장면과 이탈 시점을 비교해 보세요.'
-    }
-    const check=v.vph==null?'관측 대기 · 30분 이상 간격으로 주소를 다시 분석하면 최근 조회수 변화를 비교할 수 있습니다. 관측 기록은 서버 재시작 시 사라질 수 있습니다.':'최근 관측만으로 후속편 시점을 정하기 어렵습니다.'
-    const active=watching===a.id&&remaining
-    const nextTime=new Date(next+clockSkew+9*3600000).toISOString().slice(5,16).replace('T',' ')
-    const notice=active?`<p class="tm-next-read"><b>다음 관측 ${nextTime} KST 예정</b><br><small>이 창을 보고 있을 때 1시간 간격으로 확인합니다. 남은 관측 ${remaining}회</small></p>`:''
-    return `${notice}${byAge}${panel}<div class="sp-next"><b>후속편 타이밍</b><p>${follow[v.flag]||(active&&v.vph==null?'최근 속도를 판단할 관측값이 더 필요합니다.':check)}</p>
-      ${v.vph==null&&!active&&follow[v.flag]?'<small>'+check+'</small>':''}
+    const notice=!model.api?'':watching===a.id&&remaining?
+      `<div class="tm-split tm-next-read" id="sp-watch">${watchPanel()}</div>
+      <small>분석창이 보일 때 첫 1시간은 5분, 이후 2시간은 30분 간격으로 확인해요. 창을 닫으면 빠른 관측만 멈춥니다.</small>`:
+      `<div class="tm-split"><small>공개 조회수는 유튜브 집계에 따라 늦게 반영될 수 있어요.</small>
+      <button class="mini" type="button" onclick="urlReport.run('https://youtube.com/shorts/'+$('channelSave').dataset.vid)">5분 추적 시작</button></div>`
+    return `${notice}${background(a)}${byAge}${panel}<div class="sp-next">
       <details><summary>내 영상이라면 YouTube 스튜디오에서 확인할 것</summary>
       <p>평소 비슷한 길이의 쇼츠와 비교해 보세요. 계속 시청한 비율이 낮다면 첫 화면을, 평균 조회율이 낮다면 시청 지속 시간 그래프에서 이탈이 큰 구간을 확인하세요. 이 수치는 공개 주소만으로 확인할 수 없습니다.</p></details></div>`
   }
-  return {form,paste,run,open,compare,idFrom,stop,result,guestForm,stage,discard,resume,staged:()=>!!stagedId}
+  return {form,paste,run,open,compare,idFrom,stop,result,toggle,guestForm,stage,discard,resume,trackerList,staged:()=>!!stagedId}
 })();

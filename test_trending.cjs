@@ -136,6 +136,19 @@ function verifyDaily(){
   runner("finderViews.focus(2)")
   assert(html().includes('비교할 영상이 아직 없어요')&&!ids().length)
   assert.equal(runner('notices.length'),0)
+  update({window_growth:{'7d':{[items[1][0]]:[1400,'2026-12-21 16:45:00',stamp],
+    [items[2][0]]:[9000,'2026-12-21 17:00:00',stamp],
+    [items[3][0]]:[30000,'2026-12-19 17:00:00','2026-12-26 17:00:00']},
+    '30d':{[items[4][0]]:[5600,'2026-11-28 17:00:00',stamp]}}})
+  runner('finderViews.focus(3)')
+  assert.deepStrictEqual(ids(), [items[2][0],items[1][0]])
+  assert(html().includes('12-21 16:45')&&html().includes('7일 급상승'))
+  runner('finderViews.focus(4)')
+  assert.deepStrictEqual(ids(), [items[4][0]])
+  assert(html().includes('11-28 17:00')&&html().includes('30일 급상승'))
+  runner('go(7)')
+  assert(html().includes('28개 검색어'))
+  assert(!html().includes('회원 정보 저장'))
   console.log('Daily picks, inclusive 10k/1M boundaries, real 24h growth, alerts, read status and plans OK')
 }
 verifyDaily()
@@ -237,6 +250,19 @@ function verifyUrlEntry(){
   assert.match(els.main.innerHTML,/class="pitchTotals"[\s\S]+5,393개[\s\S]+9,083개/)
   runner('timingHub.demo()')
   assert(els.box.open&&els.box.innerHTML.includes('예시 데이터')&&els.box.innerHTML.includes('tm-graph'))
+  const sample=els.box.innerHTML
+  assert(sample.includes('숏파 스코어카드')&&sample.includes('vc-advice good'))
+  assert(sample.includes('평균 대비 4.0배')&&sample.includes('누적 조회수 비교'))
+  const curve=sample.match(/data-curve="([^"]+)"/)[1]
+  const body={innerHTML:''}
+  const tabs=Array.from({length:4},()=>({setAttribute(k,v){this[k]=v}}))
+  const root={dataset:{curve},querySelectorAll:()=>tabs,querySelector:()=>body}
+  const toggle={closest:()=>root}
+  for(const [period,views] of ['18,900','84,100','102,100','120,000'].entries()){
+    context.SPViewCurve.period(toggle,period)
+    assert.equal(tabs[period]['aria-pressed'],'true')
+    assert(body.innerHTML.includes(views+'회')&&!body.innerHTML.includes('NaN'))
+  }
   let focus=''
   el('sp-before').focus=()=>{focus='url'}
   runner("box.close();urlReport.stage('',true)")
@@ -263,11 +289,15 @@ function verifyUrlEntry(){
   assert.equal(sent?.op,'analyze_url')
   assert.equal(sent.vid,'a1234567890')
   assert.equal(runner('page'),11)
+  assert.match(els.main.innerHTML,/for="sp-url-field">쇼츠 타이밍 분석/)
+  assert(!els.main.innerHTML.includes('id="sp-before"'))
   assert(!runner('urlReport.staged()'))
   sent=null
   deliver({...signedIn,nonce:'later'})
   assert(!sent)
   runner('go(0)')
+  assert.match(els.main.innerHTML,/for="sp-url-field">쇼츠 타이밍 분석/)
+  assert(!els.main.innerHTML.includes('id="sp-before"'))
   assert(els.main.innerHTML.indexOf('id="sp-url-field"')>0)
   assert(els.main.innerHTML.indexOf('id="sp-url-field"')<els.main.innerHTML.indexOf('class="homeDeck"'))
   deliver({...guest,nonce:'new-guest'})
@@ -302,7 +332,7 @@ function verifySparseObservation(){
     '생활',null,i?'2026-12-28T00:00:00Z':'2026-01-15T00:00:00Z',80,10,'KR',cid])
   const id=items[0][0]
   const model={active:true,user:{name:'demo',active:true,state:'approved'},admin:false,api:true,
-    nonce:'short-gap',rows:items,count:items.length,saved:[],marks:{c:[],k:[]},latest:end,
+    nonce:'short-gap',analyzed_id:id,watch24:[],rows:items,count:items.length,saved:[],marks:{c:[],k:[]},latest:end,
     server_time:Date.parse('2026-12-30T12:21:00+09:00')/1000,
     video_formats:Object.fromEntries(items.map(r=>[r[0],[30,'short']])),timeline:{[id]:[[previous,120000]]}}
   wnd.message({source:wnd,origin:context.location.origin,data:{type:'streamlit:render',args:{model}}})
@@ -312,8 +342,18 @@ function verifySparseObservation(){
   assert(h.includes('표본 부족')&&h.includes('다음 관측')&&h.includes('최근 VPH 관측 대기'))
   assert(!h.includes('투입적기')&&!h.includes('NaN'))
   assert(els.main.innerHTML.includes('시간당 조회수(VPH) 높은 순'))
+  assert(h.includes('24시간 추적 시작')&&h.includes('watch24_start'))
+  assert(h.includes('누적 조회수 비교')&&h.includes('비교 영상 부족')&&h.includes('<span>보류</span>'))
   runner('box.close();timingHub.tab(6)')
   assert(!els.main.innerHTML.includes('비교 테스트 0'))
+  const job={vid:id,started:model.server_time,until:model.server_time+86400,
+    checked:0,next_at:model.server_time+3600,status:'waiting'}
+  const tracking={...model,nonce:'tracking',watch24:[job]}
+  wnd.message({source:wnd,origin:context.location.origin,data:{type:'streamlit:render',args:{model:tracking}}})
+  runner("go(11);urlReport.result('"+id+"')")
+  assert(els.box.innerHTML.includes('추적 중지')&&els.box.innerHTML.includes('watch24_stop'))
+  assert(els.main.innerHTML.includes('첫 관측 대기'))
+  runner('box.close()')
   console.log('Sparse timeline: short delta, independent long average, matched comparison and next check OK')
 }
 verifySparseObservation()

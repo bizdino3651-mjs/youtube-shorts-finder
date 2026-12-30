@@ -26,6 +26,31 @@ ROWS = PREVIEW + [PRIVATE]
 
 
 class ServiceTest(unittest.TestCase):
+    def test_watch24_requires_recent_own_short_analysis(self):
+        from unittest.mock import ANY
+        observer = self.admin.observer = self.public.observer = Mock()
+        observer.list_for.return_value = []
+        target = row("t0000000000", "테스트")
+        target[14] = "UC" + "Y" * 22
+        vid = target[0]
+        self.event(self.public, "watch24_start", False, vid=vid)
+        self.event(self.public, "watch24_stop", False, vid=vid)
+        self.assertNotIn("watch24", self.model(self.public))
+        self.event(self.admin, "watch24_start", False, vid=vid)
+        self.admin.video_lookup = Mock()
+        self.admin.video_lookup.read.return_value = dict(row=target, fmt=[31, "short"],
+                                                        timeline=[[STAMP, 400]], peers=[])
+        self.event(self.admin, "analyze_url", vid=vid)
+        self.event(self.admin, "watch24_start", False, vid="t0000000001")
+        self.event(self.admin, "watch24_start", vid=vid)
+        self.assertEqual(self.model(self.admin)["watch24"], [])
+        observer.list_for.assert_called_with("@owner", ANY)
+        self.admin.s["url_result"]["stamp"] -= 21601
+        self.event(self.admin, "watch24_start", False, vid=vid)
+        observer.start.assert_called_once_with("@owner", vid, target[14], ANY)
+        self.event(self.admin, "watch24_stop", vid=vid)
+        observer.stop.assert_called_once_with("@owner", vid)
+
     def test_public_url_lookup_is_gated_throttled_and_session_local(self):
         from report_data import apply_report
         lookup = Mock()

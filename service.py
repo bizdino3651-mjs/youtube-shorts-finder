@@ -37,13 +37,15 @@ def _is_owner_id(normalized):
 
 
 class Service:
-    def __init__(self, store, session, owner_secret, api_enabled, search, search_store=None, video_lookup=None):
+    def __init__(self, store, session, owner_secret, api_enabled, search, search_store=None, video_lookup=None,
+                 *, observer=None):
         self.db = store
         self.s = session
         self.api = bool(api_enabled)
         self.search = search
         self.search_store = search_store
         self.video_lookup = video_lookup
+        self.observer = observer
         self.owner = _admin_key(owner_secret)
         self.s.setdefault("nonce", secrets.token_hex(16))
 
@@ -129,6 +131,8 @@ class Service:
             data["payment"] = self.db.payment_for(member["name"])
         if active:
             name = member["name"] if member else "@owner"
+            if self.observer is not None:
+                data["watch24"] = self.observer.list_for(name, data["server_time"])
             report = self.s.get("url_result")
             if report and report["actor"] == name and data["server_time"] - report["stamp"] < 21600:
                 data["url_result"] = report["data"]
@@ -314,6 +318,20 @@ class Service:
             self._clear_search()
             raise ValueError("사용 가능한 이용권이 필요합니다.")
         name = user["name"] if user else "@owner"
+        if op in ("watch24_start", "watch24_stop"):
+            vid = _text(e.get("vid"), 11)
+            if not re.fullmatch(r"[a-zA-Z0-9_-]{11}", vid) or self.observer is None:
+                raise ValueError("추적할 공개 쇼츠를 확인해 주세요.")
+            if op == "watch24_stop":
+                self.observer.stop(name, vid)
+                return "24시간 추적 목록에서 삭제했습니다."
+            report = self.s.get("url_result")
+            if (not self.api or not report or report["actor"] != name or
+                    now - report["stamp"] >= 21600 or report["data"]["row"][0] != vid or
+                    report["data"]["fmt"][1] != "short"):
+                raise ValueError("주소로 공개 쇼츠를 다시 분석해 주세요.")
+            self.observer.start(name, vid, report["data"]["row"][14], now)
+            return "24시간 추적을 시작했습니다. 쇼츠 타이밍에서 확인할 수 있습니다."
         if op == "analyze_url":
             vid = _text(e.get("vid"), 11)
             if not re.fullmatch(r"[a-zA-Z0-9_-]{11}", vid):

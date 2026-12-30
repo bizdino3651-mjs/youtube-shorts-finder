@@ -6,6 +6,7 @@ from threading import Lock
 import time
 
 from channel_stats import CHANNEL, FORMAT, _date, _video_format
+from momentum import INTERVAL, reserve_call
 from search_store import _pacific_day
 from shortdata import KST, VIDEO_ID, _count, _fetch, compact_timeline
 
@@ -22,9 +23,13 @@ class _Limit(Exception):
     pass
 
 
-def _request(key, endpoint, **kwargs):
+def _request(key, endpoint, *, store=None, **kwargs):
     # Share a single process-wide ceiling, including failed requests and peer lookups.
     global _day, _used
+    if store is not None:
+        if not reserve_call(store, "lookup", DAILY_CALLS, time.time()):
+            raise _Limit
+        return _fetch(key, endpoint, **kwargs)
     with _budget_lock:
         day = _pacific_day(time.time())
         if day != _day:
@@ -35,8 +40,8 @@ def _request(key, endpoint, **kwargs):
     return _fetch(key, endpoint, **kwargs)
 
 
-def _videos(key, ids):
-    return _request(key, "videos", id=",".join(ids), maxWidth=720, maxHeight=720,
+def _videos(key, ids, store=None):
+    return _request(key, "videos", store=store, id=",".join(ids), maxWidth=720, maxHeight=720,
                     part="snippet,statistics,contentDetails,player,liveStreamingDetails,status",
                     fields="items(id,status(privacyStatus),snippet(title,channelId,channelTitle,"
                            "publishedAt,liveBroadcastContent),statistics(viewCount,likeCount,commentCount),"
@@ -61,9 +66,9 @@ def _public(item, stamp):
     return [row, [seconds, kind]]
 
 
-def _peers(key, vid, cid):
+def _peers(key, vid, cid, store=None):
     # YouTube's uploads playlist has the UU prefix. Check the actual owner again.
-    listing = _request(key, "playlistItems", playlistId="UU"+cid[2:], maxResults=21,
+    listing = _request(key, "playlistItems", store=store, playlistId="UU"+cid[2:], maxResults=21,
                        part="contentDetails", fields="items(contentDetails(videoId))")
     ids = {}
     for item in listing[:21]:
@@ -72,7 +77,7 @@ def _peers(key, vid, cid):
             ids[other] = None
     if not ids:
         return []
-    videos = _videos(key, ids)
+    videos = _videos(key, ids, store)
     stamp = datetime.fromtimestamp(time.time(), KST).strftime(FORMAT)
     for item in videos:
         if item.get("id") not in ids:
@@ -85,11 +90,28 @@ def _peers(key, vid, cid):
 
 class VideoLookup:
     """Cache one instance across sessions. Return independent copies to callers."""
-    def __init__(self, key):
+    def __init__(self, key, *, store=None):
         self._key = key.strip() if isinstance(key, str) else ""
+        self._store = store
+        if store is not None:
+            with store._db(True) as db:
+                db.execute("CREATE TABLE IF NOT EXISTS public_short_ticks "
+                           "(vid TEXT, cid TEXT, stamp TEXT, views INTEGER, PRIMARY KEY(vid,cid,stamp))")
+                db.execute("CREATE INDEX IF NOT EXISTS tick_time ON public_short_ticks(stamp)")
         self._cache = OrderedDict()
         self._lock = Lock()
         self._stripes = [Lock() for _ in range(32)]
+
+    def _ticks(self, row, cutoff):
+        """Keep only IDs, aggregate timestamps and counts on the local cache volume."""
+        vid, cid, stamp, views = row[0], row[14], row[5], row[3]
+        with self._store._db(True) as db:
+            db.execute("DELETE FROM public_short_ticks WHERE stamp<=? OR (vid=? AND cid<>?)",
+                       (cutoff, vid, cid))
+            db.execute("INSERT OR REPLACE INTO public_short_ticks VALUES(?,?,?,?)", (vid,cid,stamp,views))
+            records = db.execute("SELECT stamp,views FROM public_short_ticks "
+                                 "WHERE vid=? AND cid=? AND stamp<=? ORDER BY stamp", (vid,cid,stamp))
+            return [list(item) for item in records]
 
     def read(self, vid):
         if not isinstance(vid, str) or not VIDEO_ID.fullmatch(vid):
@@ -103,11 +125,11 @@ class VideoLookup:
                 for old in [k for k, v in self._cache.items() if now-v[0] >= 28*86400]:
                     del self._cache[old]
                 cached = self._cache.get(vid)
-                if cached and 0 <= now - cached[0] < TTL:
+                if cached and 0 <= now - cached[0] < (INTERVAL if self._store is not None else TTL):
                     self._cache.move_to_end(vid)
                     return deepcopy(cached[1])
             try:
-                items = _videos(self._key, [vid])
+                items = _videos(self._key, [vid], self._store)
                 now = time.time()
                 stamp = datetime.fromtimestamp(now, KST).strftime(FORMAT)
                 item = next((i for i in items if i.get("id") == vid), {})
@@ -119,21 +141,31 @@ class VideoLookup:
             if not target:
                 with self._lock:
                     self._cache.pop(vid, None)
+                if self._store is not None:
+                    with self._store._db(True) as db:
+                        db.execute("DELETE FROM public_short_ticks WHERE vid=?", (vid,))
                 raise ValueError(_unavailable)
             row, fmt = target
-            try:
-                peers = _peers(self._key, vid, row[14])
-            except Exception:
-                peers = []  # Comparison is optional, never spend calls retrying it.
+            same = cached and cached[1]["row"][14] == row[14]
+            if self._store is not None and same and 0 <= now - cached[3] < 3600:
+                peers, peer_at = cached[1]["peers"], cached[3]
+            else:
+                peer_at = now
+                try:
+                    peers = _peers(self._key, vid, row[14], self._store)
+                except Exception:
+                    peers = []  # Comparison is optional, never spend calls retrying it.
             cutoff = datetime.fromtimestamp(now - 28*86400, KST).strftime(FORMAT)
-            points = []
-            if cached and cached[1]["row"][14] == row[14]:
-                points = [p for p in cached[2] if cutoff < p[0] < stamp][-149:]
-            points.append([stamp, row[3]])  # Preserve downward corrections for the UI.
+            if self._store is not None:
+                points = self._ticks(row, cutoff)
+            else:
+                points = [p for p in cached[2] if cutoff < p[0] < stamp][-149:] if same else []
+                points.append([stamp, row[3]])  # Preserve downward corrections for the UI.
             row[6:8] = points[0]
-            result = dict(row=row, fmt=fmt, timeline=compact_timeline(points, preserve_latest_pair=True), peers=peers)
+            result = dict(row=row, fmt=fmt, timeline=compact_timeline(points, preserve_latest_pair=True), peers=peers,
+                          recent=points[-2:])
             with self._lock:
-                self._cache[vid] = now, result, points
+                self._cache[vid] = now, result, [] if self._store is not None else points, peer_at
                 self._cache.move_to_end(vid)
                 while len(self._cache) > MAX_VIDEOS:
                     self._cache.popitem(last=False)

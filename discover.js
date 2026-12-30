@@ -392,18 +392,23 @@ const finderViews = (() => {
       empty('조건에 맞는 영상이 없어요',s.cap?'최대 구독자 수를 제한 없음으로 바꿔 보세요.':'기간을 늘리거나 다른 검색어를 입력해 보세요.','finderViews.clear()','조건 초기화'));
   }
   function trending(){
-    const small=s.lens===1, day=s.lens===2
+    const small=s.lens===1, day=s.lens>=2
+    const period=['','','24시간','7일','30일'][s.lens]
+    const range=['','','22~26시간','7일 전후 6시간','30일 전후 12시간'][s.lens]
+    const pairs=s.lens===2?model.growth24:model.window_growth?.[s.lens===3?'7d':'30d']
+    const growth=a=>pairs?.[a.id]?.[2]===a.last?pairs[a.id][0]:null
+    const span=a=>pairs[a.id][1].slice(5,16)+' → '+pairs[a.id][2].slice(5,16)+' KST'
     const eligible=a=>s.mode===2||(s.mode===1?isRegular(a):isShort(a))
-    const first=day?(a,b)=>b.day-a.day||byViews(a,b):byDaily
+    const first=day?(a,b)=>growth(b)-growth(a)||byViews(a,b):byDaily
     const rows=auth?data.filter(a=>eligible(a)&&(!small||breakout(a))&&
-      (day?a.day>0:s.sort!==0||a.speed>0)).sort([first,byViews,(a,b)=>b.last.localeCompare(a.last)][s.sort]):[]
+      (day?growth(a)>0:s.sort!==0||a.speed>0)).sort([first,byViews,(a,b)=>b.last.localeCompare(a.last)][s.sort]):[]
     const filters=`<div class="fd-pane fd-toolbar">${chips('mode',['쇼츠','롱폼','전체'],'영상 형식','fd-segments')}${chips('sort',[day?'증가순':'급등순','조회수순','최신순'],'정렬 기준')}${refresh}</div>`
     if(!auth)return filters+gate()
     const stamp=model.pulse_stamp?kst(model.pulse_stamp):''
     const explain=small?'구독자 1만 명 이하 채널에서 조회수 100만 회를 넘긴 쇼츠입니다. 구독자 수를 확인할 수 없는 채널은 제외합니다.':
-      day?'최근 6시간 안에 확인한 조회수와 약 24시간 전(22~26시간)의 실제 기록을 비교합니다. 증가한 영상만 표시합니다.':''
-    const bar=`<div class="fd-lenses">${chips('lens',['전체 순위','작은 채널 100만+','24시간 급상승'],'발굴 조건')}</div>${filters}`+
-      (explain?`<div class="fd-explain">${explain}${day?`<small>${stamp?'추적 영상 확인 '+stamp+' KST · ':''}${model.api?'이용 중 10분 간격으로 주요 영상 최대 100개를 확인합니다.':'정기 수집 기록을 기준으로 표시합니다.'}</small>`:''}</div>`:'')
+      day?'최근 6시간 안에 확인한 조회수와 약 '+period+' 전의 기록을 비교합니다. 비교 간격은 '+range+'이며 증가한 영상만 표시합니다.':''
+    const bar=`<div class="fd-lenses">${chips('lens',['전체 순위','작은 채널 100만+','24시간 급상승','7일 급상승','30일 급상승'],'발굴 조건')}</div>${filters}`+
+      (explain?`<div class="fd-explain">${explain}${day?`<small>${stamp?'추적 영상 확인 '+stamp+' KST · ':''}${model.api?'이용 중 상위 50편은 약 5분, 다음 50편은 약 10분 간격으로 확인합니다. 할당량이나 응답 지연에 따라 달라질 수 있습니다.':'정기 수집 기록을 기준으로 표시합니다.'}</small>`:''}</div>`:'')
     if(!rows.length){
       if(day)return bar+empty('비교할 영상이 아직 없어요','두 시점의 기록이 쌓이면 증가량 순으로 표시합니다. 일평균 순위는 지금도 볼 수 있어요.',"finderViews.choose('lens',0)",'전체 순위 보기')
       if(small)return bar+empty('현재 조건에 맞는 쇼츠가 없어요','다음 수집 때 새로 확인된 영상이 반영됩니다.',"finderViews.choose('lens',0)",'전체 순위 보기')
@@ -411,7 +416,7 @@ const finderViews = (() => {
       const live=s.mode===1
       return bar+empty('조건에 맞는 영상이 없어요',live?'통합 검색에서 롱폼을 찾아보세요.':'형식이나 정렬 기준을 넓혀 보세요.',live?'finderViews.liveLong()':'finderViews.allVideos()',live?'롱폼 검색':'전체 영상 보기')
     }
-    const note=[day?'약 24시간 동안 조회수가 많이 늘어난 순서예요.':'첫 수집부터 최근 수집까지 하루 평균 조회수가 늘어난 순서예요.','마지막으로 수집한 조회수가 높은 순서예요.','최근에 수집한 순서로 정렬했어요.'][s.sort]
+    const note=[day?'약 '+period+' 동안 조회수가 많이 늘어난 순서예요.':'첫 수집부터 최근 수집까지 하루 평균 조회수가 늘어난 순서예요.','마지막으로 수집한 조회수가 높은 순서예요.','최근에 수집한 순서로 정렬했어요.'][s.sort]
     const tiles=rows.slice(0,s.limit).map((a,i)=>`<article class="fd-tile">
       <a class="fd-picture" target="_blank" rel="noopener" href="${esc(link(a))}" aria-label="${esc(a.t)} 유튜브에서 보기">
         <span>${esc(a.c)}</span><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${esc(a.id)}/hqdefault.jpg" onerror="this.remove()">
@@ -419,7 +424,7 @@ const finderViews = (() => {
       </a>${saveButton(a,'v')}
       <div class="fd-cap"><button onclick="analyze(${a.i})" title="${esc(a.t)}">${esc(a.t)}</button><small>${esc(a.c)}</small><b>조회수 ${num(a.v)}회</b>
         ${small?`<div class="fd-caps fd-plus">구독자 ${a.sub.toLocaleString('ko-KR')}명</div>`:''}
-        ${day?`<div class="fd-caps fd-plus" title="${esc(daySpan(a))}">${arrow}24시간 ${dayLabel(a)}</div><small>${esc(daySpan(a))}</small>`:
+        ${day?`<div class="fd-caps fd-plus" title="${esc(span(a))}">${arrow}${period} ${delta(growth(a))}</div><small>${esc(span(a))}</small>`:
         `<div class="fd-caps ${a.speed>0?'fd-plus':''}">${a.speed>0?arrow:''}일평균 ${delta(a.speed)}</div>`}
         <div class="fd-actions"><button onclick="analyze(${a.i})">분석</button><button onclick="plan(${a.i})">${icon(17)}기획 노트</button></div>
       </div></article>`).join('')

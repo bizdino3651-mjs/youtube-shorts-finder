@@ -6,11 +6,31 @@ import threading
 import time
 
 from channel_stats import CHANNEL, FORMAT, _video_format
+from search_store import _pacific_day
 from shortdata import KST, VIDEO_ID, _count, _day_change, _fetch, compact_timeline
 
 HOUR = 3600
-INTERVAL = 600
+INTERVAL = 300
+PULSE_CALLS = 500
 SPIKE = 10_000
+
+
+def reserve_call(store, scope, limit, now):
+    """Reserve before network I/O. All sessions and process restarts share the local cap."""
+    day = _pacific_day(now)
+    with store._db(True) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS tracking_calls "
+                   "(scope TEXT PRIMARY KEY, day TEXT NOT NULL, calls INTEGER NOT NULL)")
+        row = db.execute("SELECT day,calls FROM tracking_calls WHERE scope=?", (scope,)).fetchone()
+        used = row["calls"] if row and row["day"] == day else 0
+        if used >= limit:
+            return False
+        db.execute("INSERT OR REPLACE INTO tracking_calls VALUES(?,?,?)", (scope, day, used + 1))
+    return True
+
+
+class _Budget(Exception):
+    pass
 
 
 def clock(stamp):
@@ -45,7 +65,7 @@ def prioritize(rows, formats, timeline, now):
 
 
 class Pulse:
-    """One shared refresh per ten minutes of active use. Never block the UI on HTTP."""
+    """Refresh the leading batch every five minutes of active use, the rest every ten."""
     def __init__(self, store, key):
         self.store, self.key = store, key
         self.lock = threading.Lock()
@@ -53,6 +73,10 @@ class Pulse:
         self.next = 0
         self.snapshot = {}
         self.stamp = 0
+        self.full_due = 0
+        self.subscribers = {}
+        self.health = "waiting" if self.key else "offline"
+        self.size = 0
         with store._db(True) as db:
             db.execute("CREATE TABLE IF NOT EXISTS public_pulse (vid TEXT, stamp INTEGER, views INTEGER, "
                        "seconds INTEGER, kind TEXT, subs INTEGER, cid TEXT, published TEXT, "
@@ -64,11 +88,24 @@ class Pulse:
                     db.execute(f"ALTER TABLE public_pulse ADD COLUMN {field} INTEGER")
             db.execute("CREATE INDEX IF NOT EXISTS pulse_by_stamp ON public_pulse(stamp)")
         self._restore(int(time.time()))
+        if self.stamp and self.key:
+            self.health = "cached"
+
+    def status(self):
+        with self.lock:
+            return dict(state="running" if self.running else self.health,
+                        size=self.size, interval=INTERVAL, last=self.stamp)
+
+    def _request(self, now, endpoint, **params):
+        if not reserve_call(self.store, "pulse", PULSE_CALLS, now):
+            raise _Budget
+        return _fetch(self.key, endpoint, **params)
 
     def _restore(self, now):
         readings = {}
         with self.store._db() as db:
-            for record in db.execute("SELECT * FROM public_pulse WHERE stamp>=? ORDER BY stamp", (now-33*HOUR,)):
+            for record in db.execute("SELECT * FROM public_pulse WHERE stamp BETWEEN ? AND ? ORDER BY stamp",
+                                     (now-33*HOUR, now)):
                 readings.setdefault(record["vid"], []).append(record)
         self.snapshot = readings
         self.stamp = max((obs[-1]["stamp"] for obs in readings.values()), default=0)
@@ -84,17 +121,34 @@ class Pulse:
             return self.snapshot, self.stamp
 
     def _refresh(self, rows, formats, timeline, now):
+        state, found = "delayed", {}
         try:
             ids = prioritize(rows, formats, timeline, now)
-            found = {}
+            if now < self.full_due:
+                ids = ids[:50]
+            else:
+                self.full_due = now + 2 * INTERVAL
+            if not ids:
+                state = "waiting"
+                return
+            interrupted = None
             for i in range(0, len(ids), 50):
                 group = ids[i:i+50]
-                items = _fetch(self.key, "videos", id=",".join(group), maxWidth=720, maxHeight=720,
-                               part="snippet,statistics,contentDetails,player,liveStreamingDetails",
-                               fields="items(id,snippet(channelId,publishedAt,liveBroadcastContent),"
-                               "statistics(viewCount,likeCount,commentCount),"
-                               "contentDetails(duration),player(embedWidth,embedHeight),"
-                               "liveStreamingDetails(actualStartTime,scheduledStartTime))")
+                try:
+                    items = self._request(
+                        now, "videos", id=",".join(group), maxWidth=720, maxHeight=720,
+                        part="snippet,statistics,contentDetails,player,liveStreamingDetails",
+                        fields="items(id,snippet(channelId,publishedAt,liveBroadcastContent),"
+                        "statistics(viewCount,likeCount,commentCount),"
+                        "contentDetails(duration),player(embedWidth,embedHeight),"
+                        "liveStreamingDetails(actualStartTime,scheduledStartTime))")
+                except (_Budget, OSError, ValueError) as error:
+                    # Keep successful batches and skip optional subscriber calls.
+                    interrupted = "limited" if isinstance(error, _Budget) else "partial"
+                    if not found:
+                        state = "limited" if interrupted == "limited" else "delayed"
+                        return
+                    break
                 for item in items:
                     vid, sn = item.get("id"), item.get("snippet") or {}
                     stats = item.get("statistics") or {}
@@ -105,17 +159,21 @@ class Pulse:
                             and views is not None and CHANNEL.fullmatch(cid)):
                         found[vid] = (views, seconds, kind, cid, sn.get("publishedAt", ""),
                                       _count(stats.get("likeCount")), _count(stats.get("commentCount")))
-            subs = {}
-            channels = sorted({v[3] for v in found.values() if v[0] >= 1_000_000})
-            for i in range(0, len(channels), 50):
+            self.subscribers = {c: pair for c, pair in self.subscribers.items() if now-pair[0] < HOUR}
+            channels = sorted({v[3] for v in found.values() if v[0] >= 1_000_000} - self.subscribers.keys())
+            for i in range(0, 0 if interrupted else len(channels), 50):
+                group = channels[i:i+50]
                 try:
-                    items = _fetch(self.key, "channels", id=",".join(channels[i:i+50]), part="statistics")
-                except ValueError:
+                    items = self._request(now, "channels", id=",".join(group), part="statistics")
+                except (ValueError, OSError, _Budget):
                     break
+                for channel in group:
+                    self.subscribers[channel] = (now, None)
                 for item in items:
                     st = item.get("statistics") or {}
-                    if not st.get("hiddenSubscriberCount") and str(st.get("subscriberCount", "")).isdecimal():
-                        subs[item["id"]] = int(st["subscriberCount"])
+                    if item.get("id") in group and not st.get("hiddenSubscriberCount"):
+                        self.subscribers[item["id"]] = (now, _count(st.get("subscriberCount")))
+            subs = {c: pair[1] for c, pair in self.subscribers.items()}
             with self.store._db(True) as db:
                 db.execute("DELETE FROM public_pulse WHERE stamp<?", (now-33*HOUR,))
                 db.executemany("INSERT OR REPLACE INTO public_pulse "
@@ -125,11 +183,74 @@ class Pulse:
                                 for vid, (views, seconds, kind, cid, pub, likes, comments) in found.items()])
             with self.lock:
                 self._restore(now)
+            state = interrupted or ("ready" if found else "delayed")
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, sqlite3.Error):
             pass  # Continue to serve the scheduled catalog; never log request parameters.
         finally:
             with self.lock:
+                self.health = state
+                self.size = len(found) if state in ("ready", "partial", "limited") else 0
                 self.running = False
+
+
+def _record_tick(model, vid, points):
+    """Keep the last true interval separate from the thinned hourly chart."""
+    if len(points) < 2:
+        return
+    (start, previous), (end, current) = points[-2:]
+    span = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+    if 0 < span <= 3600:
+        ticks = model.setdefault("ticks", {})
+        old = ticks.get(vid)
+        if not old or (end, start) >= (old[2], old[1]):
+            ticks[vid] = [current - previous, start, end]
+
+
+def refresh_growth(model, url=None):
+    """Realign comparisons after a pulse, channel update or URL replaces the latest count."""
+    from shortdata import _window_change
+    now = model["server_time"]
+    cutoff, upper = clock(now - 6*HOUR), clock(now)
+    target = url["row"][0] if url else None
+    intervals = model.get("window_growth", {})
+    windows = [(1, model.setdefault("growth24", {}))]
+    windows += [(d, dict(intervals.get(f"{d}d", {}))) for d in (7, 30)]
+    model["window_growth"] = {f"{d}d": pairs for d, pairs in windows[1:]}
+    for row in model["rows"]:
+        vid, end = row[0], row[5]
+        ticks = model.get("ticks", {})
+        if vid in ticks and ticks[vid][2] != end:
+            ticks.pop(vid)
+        if not cutoff <= end <= upper:
+            ticks.pop(vid, None)
+            for _, pairs in windows:
+                pairs.pop(vid, None)
+            continue
+        samples = dict(model["timeline"].get(vid, ()))
+        if vid == target and row[14] == url["row"][14]:
+            samples.update(url.get("recent", ()))
+        samples.update({row[6]: row[7], end: row[3]})
+        points = sorted((t, n) for t, n in samples.items() if t <= end)
+        _record_tick(model, vid, points)
+        if len(points) < 2:
+            for _, pairs in windows:
+                pairs.pop(vid, None)
+            continue
+        for days, pairs in windows:
+            old = pairs.get(vid)
+            if old and old[2] == end:
+                continue
+            pairs.pop(vid, None)
+            # An old archive result can have a better baseline than a thinned chart.
+            # Recover the actual counter only when its endpoint is still present.
+            basis = points
+            if old and old[2] in samples and old[1] not in samples:
+                previous = samples[old[2]] - old[0]
+                if previous >= 0 and old[1] < end:
+                    basis = sorted([*points, (old[1], previous)])
+            change = _window_change(basis, days)
+            if change:
+                pairs[vid] = change
 
 
 def merge_pulse(model, snapshot, archive_growth, now):
@@ -150,6 +271,7 @@ def merge_pulse(model, snapshot, archive_growth, now):
         points.update({clock(r["stamp"]): r["views"] for r in readings})
         points = sorted(points.items())
         end, views = points[-1]
+        _record_tick(model, vid, points)
         if end > row[5]:
             r = rows[i] = list(row)
             r[3:6] = [views, latest["seconds"], end]
@@ -232,6 +354,7 @@ def append_uploads(model, channels, uploads, store):
                     points[stamp] = views
                     model["video_formats"][vid] = [seconds, kind]
                 ordered = sorted(points.items())
+                _record_tick(model, vid, ordered)
                 row[6:8] = list(ordered[0])
                 model["timeline"][vid] = compact_timeline(ordered)
                 change = _day_change(ordered)

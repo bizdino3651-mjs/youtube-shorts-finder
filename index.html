@@ -1279,16 +1279,17 @@ function switchGraph(i,mode){
 }
 function analyze(i){
   const a=all[i];if(!a)return
-  const c=channelSummary(a)
+  const c=channelSummary(a), scorecard=auth&&shortCandidate(a)
   const desc=c.created?'개설 '+c.created:c.complete?'채널 공개 통계':c.cid?'숏파 수집분 · 채널 ID 기준':'숏파 수집분 · 채널명 기준'
   const graphMode=c.items.length<2&&a.first!==a.last?1:0
   box.innerHTML=`<section class="insight">
-    <div class="insightBar"><h2>${icon(4)}영상 분석</h2><button aria-label="닫기" class="close" onclick="box.close()">${icon(14)}</button></div>
+    <div class="insightBar"><h2>${icon(4)}${scorecard?'숏파 스코어카드':'영상 분석'}</h2><button aria-label="닫기" class="close" onclick="box.close()">${icon(14)}</button></div>
     <div class="channelSummary">
       <button class="insightTitles" onclick="box.close();chan(${a.i})"><span class="channelPic">${esc(Array.from(c.name||'숏')[0])}${c.avatar?`<img alt="" src="${esc(c.avatar)}" onerror="this.remove()">`:''}</span>
       <span><b>${esc(c.name)}</b><small>${esc(desc)}</small></span></button><div id="channelSave" data-vid="${esc(a.id)}" data-idx="${a.i}">${saver(a)}</div>
     </div>
     ${auth?timingHub.detail(a):''}
+    ${scorecard?'<details class="vc-channel"><summary>채널 통계와 업로드 패턴 보기</summary>':''}
     ${channelNumbers(c)}<div id="chartPanel">${plotPanel(a,c,graphMode)}</div>
     ${uploadPattern(c)}
     <div class="videoFacts"><a class="insightSelected" target="_blank" rel="noopener" href="${esc(link(a))}">${icon(21)}<b>${esc(a.t)}</b>${icon(22)}</a>
@@ -1297,6 +1298,7 @@ function analyze(i){
       ${auth&&isShort(a)?'':'<p>'+compare(a)+'</p>'}
       ${a.pub?`<p>게시일 ${esc(dateMark(a.pub))}${a.likes!=null?' · 좋아요 '+num(a.likes)+'개':''}${a.comments!=null?' · 댓글 '+num(a.comments)+'개':''}</p>`:''}
     </div>
+    ${scorecard?'</details>':''}
     <div class="insightActions"><button class="mini" onclick="box.close();chan(${i})">채널 영상 보기${icon(12)}</button><button class="act" onclick="plan(${i})">${icon(17)}기획 노트 열기</button></div></section>`
   if(!box.open)box.showModal()
   box.scrollTop=0
@@ -1995,9 +1997,13 @@ window.addEventListener('message',e=>{
   if(prev!==(m.user?.name||m.admin)||!m.active)urlReport.stop()
   if(prev!==(m.user?.name||m.admin)||!m.active)timingHub.clear()
   const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.count===m.count&&model.api===m.api
+    &&JSON.stringify(model.watch24)===JSON.stringify(m.watch24)
     && model.pulse_stamp===m.pulse_stamp&&model.watch_stamp===m.watch_stamp&&JSON.stringify(model.news_read)===JSON.stringify(m.news_read)
     && JSON.stringify(model.growth24)===JSON.stringify(m.growth24)&&JSON.stringify(model.marks)===JSON.stringify(m.marks)
     && JSON.stringify(model.timeline)===JSON.stringify(m.timeline)
+    && JSON.stringify(model.window_growth)===JSON.stringify(m.window_growth)
+    && JSON.stringify(model.ticks)===JSON.stringify(m.ticks)
+    && JSON.stringify(model.pulse_status)===JSON.stringify(m.pulse_status)
     && Math.floor(model.server_time/300)===Math.floor(m.server_time/300)
     && JSON.stringify(model.video_formats)===JSON.stringify(m.video_formats)
     && model.drama_stamp===m.drama_stamp&&JSON.stringify(model.drama_ids)===JSON.stringify(m.drama_ids)
@@ -2044,6 +2050,11 @@ window.addEventListener('message',e=>{
   render()
   if(entered)urlReport.resume()
   if(showResult)urlReport.result(m.analyzed_id)
+  if(auth&&box.open&&f?.ok&&['watch24_start','watch24_stop'].includes(f.op)){
+    const current=$('channelSave')?.dataset?.vid
+    const item=all.find(a=>a.id===current)
+    if(item){const scroll=box.scrollTop;analyze(item.i);box.scrollTop=scroll}
+  }
   if(f?.op==='analyze_url'&&!f.ok)urlReport.stop()
   if(firstRender&&m.open_admin&&!m.user&&!m.admin)access('owner')
   else if(firstRender&&m.open_register&&!m.user&&!m.admin)access('register')

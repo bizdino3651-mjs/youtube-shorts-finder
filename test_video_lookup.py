@@ -1,10 +1,13 @@
 """No network or API credentials required."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 import video_lookup as lookup
+from membership import Store
 
 ID = "a0000000000"
 CID = "UC" + "y"*22
@@ -43,6 +46,36 @@ class VideoLookupTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "API"):
             lookup.VideoLookup(" ").read(ID)
         self.fetch.assert_not_called()
+
+    def test_five_minute_ticks_hourly_peers_and_restarting_the_cache(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        db = Store(Path(temp.name) / "test.sqlite")
+        api = lookup.VideoLookup("mock", store=db)
+        other = "b0000000000"
+        self.fetch.side_effect = [[video()], listing([other]), [video(other)],
+                                  [video(views="148")], [video(views="1000")], [],
+                                  [video(views="1300")], [], [video(privacy="private")]]
+        self.assertEqual(len(api.read(ID)["peers"]), 1)
+        self.clock.return_value += 299
+        self.assertEqual(api.read(ID)["row"][3], 100)
+        self.clock.return_value += 1
+        report = api.read(ID)
+        self.assertEqual(len(report["peers"]), 1)
+        self.assertEqual(self.fetch.call_count, 4)
+        self.assertEqual([p[1] for p in report["recent"]], [100, 148])
+        self.clock.return_value = NOW + 3600
+        self.assertFalse(api.read(ID)["peers"])
+        self.clock.return_value += 300
+        reboot = lookup.VideoLookup("mock", store=db)
+        self.assertEqual([p[1] for p in reboot.read(ID)["timeline"]], [100,148,1000,1300])
+        self.clock.return_value += 300
+        with patch("video_lookup.DAILY_CALLS", 8), self.assertRaisesRegex(ValueError, "한도"):
+            reboot.read(ID)
+        with self.assertRaisesRegex(ValueError, "공개 쇼츠"):
+            reboot.read(ID)
+        with db._db() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM public_short_ticks").fetchone()[0], 0)
 
     def test_only_public_verified_short_with_counter(self):
         regular = video()

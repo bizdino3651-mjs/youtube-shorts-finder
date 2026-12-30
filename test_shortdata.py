@@ -9,6 +9,41 @@ import shortdata as d
 
 
 class TestData(unittest.TestCase):
+    def test_long_periods_use_nearest_real_counts_even_across_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder) / "shorts_history.csv"
+            hist = Path(folder) / "history"
+            hist.mkdir()
+            end = datetime(2027,1,17,0)
+            def write(path, days):
+                with path.open("w", encoding="utf8", newline="") as out:
+                    writer = csv.writer(out)
+                    writer.writerow("timestamp,keyword,video_id,title,channel_title,view_count,duration_sec".split(","))
+                    for day in days:
+                        writer.writerow([end-timedelta(days=day),"","abcdefghijk","영상","채널",10000-day**2,33])
+            write(base,range(17,44))
+            write(hist/"shorts_2027-01.csv",range(17))
+            timeline, windows = {}, {}
+            rows = d.load_catalog(base, timeline=timeline, window_growth=windows)
+            self.assertEqual(len(rows),1)
+            chart = timeline["abcdefghijk"]
+            self.assertLessEqual(len(chart),30)
+            for days in (7,30):
+                change,start,finish = windows[f"{days}d"]["abcdefghijk"]
+                self.assertEqual(change, days**2)
+                self.assertEqual(dict(chart)[finish]-dict(chart)[start], change)
+
+    def test_long_periods_ignore_gaps_and_keep_counter_corrections(self):
+        end=datetime(2026,12,30,12)
+        for days,hours in ((7,6),(30,12)):
+            mark=end-timedelta(days=days,hours=hours)
+            bad=[(str(mark-timedelta(seconds=1)),5000),(str(end),100)]
+            self.assertIsNone(d._window_change(bad, days))
+            ok=[(str(mark),110),(str(end),100)]
+            self.assertEqual(d._window_change(ok,days),[-10,str(mark),str(end)])
+            ok.insert(1,(str(end-timedelta(days=days)),98))
+            self.assertEqual(d._window_change(ok,days)[0],2)
+
     def test_day_growth_uses_nearest_measurement_before_chart_sampling(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "shorts_history.csv"

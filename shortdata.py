@@ -51,9 +51,9 @@ def files_for(base_path):
     return [base, *monthly]
 
 
-def load_catalog(base_path, *, timeline=None, growth=None):
+def load_catalog(base_path, *, timeline=None, growth=None, window_growth=None):
     """Merge snapshots across months. Optional growth maps IDs to [change, start KST, end KST]."""
-    return _read_files(files_for(base_path), timeline, growth)
+    return _read_files(files_for(base_path), timeline, growth, window_growth)
 
 
 def load(path):
@@ -62,18 +62,30 @@ def load(path):
 
 
 def _day_change(points):
-    """Nearest pair to 24 hours ending at the last observation. Never extrapolate."""
+    return _window_change(points, 1)
+
+
+def _window_change(points, days):
+    """Nearest measured endpoints, preserving corrections and observation times."""
+    if len(points) < 2:
+        return None
+    target = timedelta(days=days)
+    tolerance = timedelta(hours={1: 2, 7: 6, 30: 12}[days])
     end, current = points[-1]
     last = datetime.fromisoformat(end)
+    if last - datetime.fromisoformat(points[0][0]) < target - tolerance:
+        return None
     best, result = None, None
     for stamp, views in reversed(points[:-1]):
         interval = last - datetime.fromisoformat(stamp)
-        if interval > timedelta(hours=26):
+        if interval > target + tolerance:
             break
-        gap = abs(interval - timedelta(hours=24))
-        if gap <= timedelta(hours=2) and (best is None or gap < best):
+        gap = abs(interval - target)
+        if gap <= tolerance and (best is None or gap < best):
             result = [current - views, stamp, end]
             best = gap
+            if not gap:
+                break
     return result
 
 
@@ -91,6 +103,11 @@ def compact_timeline(points, *, preserve_latest_pair=False):
     keep = {0, len(points) - 1}
     if preserve_latest_pair:
         keep.add(len(points) - 2)
+    # Reserve two slots before sampling the older part of a dense series.
+    for days in (7, 30):
+        baseline = _window_change(points, days)
+        if baseline:
+            keep.add(next(i for i, pt in enumerate(points) if pt[0] == baseline[1]))
     hourly = {}
     recent_start = len(points) - 1
     for i in range(len(points) - 1, -1, -1):
@@ -130,9 +147,9 @@ def compact_timeline(points, *, preserve_latest_pair=False):
     return [points[i] for i in sorted(keep)]
 
 
-def _read_files(paths, timeline=None, growth=None):
+def _read_files(paths, timeline=None, growth=None, window_growth=None):
     found, metadata_stamps = {}, {}
-    observations = {} if timeline is not None or growth is not None else None
+    observations = {} if any(arg is not None for arg in (timeline, growth, window_growth)) else None
     for path in paths:
         _merge(path, found, metadata_stamps, observations)
     rows = sorted(found.values(), key=lambda r: r[5], reverse=True)
@@ -140,6 +157,9 @@ def _read_files(paths, timeline=None, growth=None):
         timeline.clear()
     if growth is not None:
         growth.clear()
+    if window_growth is not None:
+        window_growth.clear()
+        window_growth.update({"7d": {}, "30d": {}})
     if observations and rows:
         latest = datetime.fromisoformat(rows[0][5])
         while observations:
@@ -148,7 +168,13 @@ def _read_files(paths, timeline=None, growth=None):
             points = sorted(samples.items())
             # Use all real observations before thinning the chart, even when
             # there are only two points. Stale pairs do not describe today.
-            if growth is not None and latest - datetime.fromisoformat(points[-1][0]) <= timedelta(hours=6):
+            recent = latest - datetime.fromisoformat(points[-1][0]) <= timedelta(hours=6)
+            if window_growth is not None and recent:
+                for days in (7, 30):
+                    delta = _window_change(points, days)
+                    if delta is not None:
+                        window_growth[f"{days}d"][vid] = delta
+            if growth is not None and recent:
                 change = _day_change(points)
                 if change is not None:
                     growth[vid] = change

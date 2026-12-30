@@ -37,13 +37,14 @@ def prepare_analysis_modules(revision):
 
 analysis_revision = tuple((name, hashlib.sha256((ROOT / (name + ".py")).read_bytes()).hexdigest())
                           for name in ("shortdata", "momentum", "watch_feed", "service",
-                                       "video_lookup", "report_data"))
+                                       "video_lookup", "report_data", "watch24"))
 prepare_analysis_modules(analysis_revision)
 
 import drama
 import landing
 import momentum
 import shortdata
+import watch24
 from video_lookup import VideoLookup
 from report_data import apply_report
 from watch_feed import WatchFeed
@@ -76,9 +77,9 @@ def assets(shell, script):
 
 @st.cache_resource(max_entries=2)
 def catalog(revision, analysis_version):
-    timeline, growth = {}, {}
-    items = shortdata.load_catalog(CSV, timeline=timeline, growth=growth)
-    return items, shortdata.sample(items), items[0][5] if items else "", timeline, landing.overview(items), growth
+    timeline, growth, windows = {}, {}, {}
+    items = shortdata.load_catalog(CSV, timeline=timeline, growth=growth, window_growth=windows)
+    return items, shortdata.sample(items), items[0][5] if items else "", timeline, landing.overview(items), growth, windows
 
 
 @st.cache_data(ttl=21600, max_entries=1, show_spinner=False)
@@ -144,7 +145,12 @@ def shared_search(schema_version, key):
 
 @st.cache_resource(max_entries=1)
 def url_analysis(key, analysis_version):
-    return VideoLookup(key)
+    return VideoLookup(key, store=database(SCHEMA_VERSION))
+
+
+@st.cache_resource(max_entries=1, show_spinner=False)
+def background_observer(key, analysis_version):
+    return watch24.launch(database(SCHEMA_VERSION), key, "shortpa")
 
 
 api_key = secret("api_key", "youtube") or secret("YOUTUBE_API_KEY")
@@ -161,10 +167,11 @@ if "shortpa_session" not in st.session_state:
 session = st.session_state.shortpa_session
 searches = shared_search(SCHEMA_VERSION, api_key)
 service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches,
-                  video_lookup=url_analysis(api_key, analysis_revision))
+                  video_lookup=url_analysis(api_key, analysis_revision),
+                  observer=background_observer(api_key, analysis_revision))
 revision = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                  for p in shortdata.files_for(CSV) if p.exists())
-rows, preview, latest, timeline, overview, archive_growth = catalog(revision, analysis_revision)
+rows, preview, latest, timeline, overview, archive_growth, windows = catalog(revision, analysis_revision)
 try:
     model = service.model(rows, preview, latest)
 except ValueError:
@@ -207,10 +214,14 @@ else:
     if model["active"]:
         pulse, feed = tracking(api_key, analysis_revision)
         snapshot, model["pulse_stamp"] = pulse.read(rows, formats, timeline)
+        model["pulse_status"] = pulse.status()
+        model["window_growth"] = {period: dict(counts) for period, counts in windows.items()}
         momentum.merge_pulse(model, snapshot, archive_growth, model["server_time"])
         tracked = momentum.watched_channels(model)
         momentum.append_uploads(model, tracked, feed.read(list(tracked)), searches.store)
+        url_result = model.get("url_result")
         apply_report(model)
+        momentum.refresh_growth(model, url_result)
         model["spike_threshold"] = momentum.SPIKE
 model["open_admin"] = st.query_params.get("admin") == "1"
 model["manage_members"] = model["open_admin"] and st.query_params.get("manage") == "1"
