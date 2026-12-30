@@ -213,3 +213,40 @@ function verifyTiming(){
   console.log('Timing: member gate, observed rate, flag, detail, scopes, keyword comparison and CSV safety OK')
 }
 verifyTiming()
+
+function verifyUrlEntry(){
+  let sent=null
+  wnd.postMessage=e=>{if(e.type==='streamlit:setComponentValue')sent=e.value}
+  const deliver=model=>wnd.message({source:wnd,origin:context.location.origin,
+    data:{type:'streamlit:render',args:{model}}})
+  const guest={user:null,admin:false,active:false,rows:[],saved:[],marks:{c:[],k:[]},latest:'',
+    nonce:'before-auth',count:0,monthly_price:9900,overview:{},feedback:null}
+  deliver(guest)
+  assert(els.main.innerHTML.includes('분석 예시 보기')&&els.main.innerHTML.includes('id="sp-before"'))
+  runner('timingHub.demo()')
+  assert(els.box.open&&els.box.innerHTML.includes('예시 데이터')&&els.box.innerHTML.includes('tm-graph'))
+  runner("box.close();urlReport.stage('https://youtu.be/a1234567890?si=ignored')")
+  assert(!sent)
+  deliver({...guest,nonce:'auth-failed',feedback:{id:'one',op:'login',ok:false,message:'인증 오류'}})
+  assert(!sent&&els.main.innerHTML.includes('youtube.com/shorts/a1234567890'))
+  assert(!els.main.innerHTML.includes('ignored'))
+  const signedIn={...guest,active:true,user:{name:'testviewer',active:true,state:'approved'},
+    nonce:'after-auth',api:true,feedback:{id:'two',op:'login',ok:true,message:'OK'}}
+  deliver(signedIn)
+  assert.equal(sent?.op,'analyze_url')
+  assert.equal(sent.vid,'a1234567890')
+  assert.equal(runner('page'),11)
+  assert(!runner('urlReport.staged()'))
+  sent=null
+  deliver({...signedIn,nonce:'later'})
+  assert(!sent)
+  runner('go(0)')
+  assert(els.main.innerHTML.indexOf('id="sp-url-field"')>0)
+  assert(els.main.innerHTML.indexOf('id="sp-url-field"')<els.main.innerHTML.indexOf('class="homeDeck"'))
+  deliver({...guest,nonce:'new-guest'})
+  deliver({...signedIn,nonce:'direct',open_timing:true,feedback:{...signedIn.feedback,id:'three'}})
+  assert.equal(runner('page'),11)
+  assert(!sent)
+  console.log('URL entry: visible demo, guest isolation, sign-in handoff, direct link and home shortcut OK')
+}
+verifyUrlEntry()

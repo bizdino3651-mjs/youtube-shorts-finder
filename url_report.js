@@ -1,6 +1,35 @@
 // Only the canonical video ID is sent to the server. Drop tracking and playlist parameters.
 const urlReport = (() => {
   let watching='', auto=false, remaining=0, next=0
+  // Keep just the video ID in the open tab until sign-in succeeds.
+  let stagedId=''
+  function discard(){stagedId=''}
+  function resume(){
+    if(!auth||!stagedId)return
+    const url='https://youtube.com/shorts/'+stagedId
+    discard()
+    if($('sp-url-field'))$('sp-url-field').value=url
+    run(url)
+  }
+  function stage(value,submit=false){
+    stagedId=idFrom(value)
+    const note=$('sp-before-note')
+    if(note)note.textContent=stagedId?'주소가 준비됐습니다. 로그인하면 바로 분석합니다.':
+      submit?'공개 유튜브 쇼츠 주소를 확인해 주세요.':'주소를 먼저 넣고 로그인하면 자동으로 분석합니다.'
+    if(stagedId&&submit)$('visitorId')?.focus()
+    else if(submit)$('sp-before')?.focus()
+  }
+  function guestForm(){
+    return `<section class="sp-before" aria-label="쇼츠 주소 분석">
+      <div class="sp-before-title"><strong>쇼츠 주소 분석</strong><button onclick="timingHub.demo()">분석 예시 보기 ${icon(12)}</button></div>
+      <form onsubmit="event.preventDefault();urlReport.stage($('sp-before').value,true)">
+        <input id="sp-before" type="text" aria-label="유튜브 쇼츠 주소" placeholder="유튜브 쇼츠 주소를 붙여넣으세요" autocomplete="off" inputmode="url" maxlength="2048" value="${stagedId?'https://youtube.com/shorts/'+stagedId:''}" oninput="urlReport.stage(this.value)">
+        <button class="act" type="submit">로그인 후 분석</button>
+      </form>
+      <small role="status" id="sp-before-note">${stagedId?'주소가 준비됐습니다. 로그인하면 바로 분석합니다.':'주소를 먼저 넣고 로그인하면 자동으로 분석합니다.'}</small>
+      <div class="sp-before-tags"><span>채널 평균 대비</span><span>시간당 조회수</span><span>후속편 타이밍</span></div>
+    </section>`
+  }
   function stop(){watching='';auto=false;remaining=next=0}
   function result(id){
     if(auto&&(!box.open||$('channelSave')?.dataset?.vid!==id)){stop();return}
@@ -42,7 +71,8 @@ const urlReport = (() => {
       <label for="sp-url-field">쇼츠 주소 분석</label>
       <input id="sp-url-field" aria-label="유튜브 쇼츠 주소" type="text" maxlength="2048" autocomplete="off" inputmode="url" placeholder="공개 쇼츠 주소를 붙여넣으세요" onpaste="urlReport.paste(event)">
       <button class="act" type="submit">비교 분석</button>
-      <small>${model.api?'붙여넣으면 자동 분석합니다. 같은 주소는 10분간 결과를 재사용합니다.':'현재 수집된 쇼츠의 주소로 비교할 수 있습니다.'}</small>
+      <small>${model.api?'붙여넣으면 자동 분석합니다. 같은 주소는 10분간 결과를 재사용합니다.':'현재 수집된 쇼츠의 주소로 비교할 수 있습니다.'}
+      ${page===11?'<button class="sp-see" type="button" onclick="timingHub.demo()">분석 예시 보기</button>':'<button class="sp-see" type="button" onclick="go(11)">쇼츠 타이밍 열기 →</button>'}</small>
     </form>`
   }
   function paste(event){
@@ -90,5 +120,5 @@ const urlReport = (() => {
       <details><summary>내 영상이라면 YouTube 스튜디오에서 확인할 것</summary>
       <p>평소 비슷한 길이의 쇼츠와 비교해 보세요. 계속 시청한 비율이 낮다면 첫 화면을, 평균 조회율이 낮다면 시청 지속 시간 그래프에서 이탈이 큰 구간을 확인하세요. 이 수치는 공개 주소만으로 확인할 수 없습니다.</p></details></div>`
   }
-  return {form,paste,run,open,compare,idFrom,stop,result}
+  return {form,paste,run,open,compare,idFrom,stop,result,guestForm,stage,discard,resume,staged:()=>!!stagedId}
 })();

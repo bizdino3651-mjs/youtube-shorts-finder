@@ -1450,7 +1450,7 @@ function channelsNow(pool){
 }
 function homeStrip(){
   const today=new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Seoul'})
-  return `<div class="homeStrip"><span>${icon(11)}${today}</span>${auth?`<button onclick="go(5);set('mode',1)">${icon(5)}저장 영상 <b>${mem.v.length}</b></button><button onclick="go(5)">${icon(4)}저장 채널 <b>${mem.c.length}</b></button>`:''}</div>`
+  return `<div class="homeStrip"><button onclick="go(11)">쇼츠 타이밍</button><span>${icon(11)}${today}</span>${auth?`<button onclick="go(5);set('mode',1)">${icon(5)}저장 영상 <b>${mem.v.length}</b></button><button onclick="go(5)">${icon(4)}저장 채널 <b>${mem.c.length}</b></button>`:''}</div>`
 }
 const reelsArt=`<svg class="reels" viewBox="0 0 420 180" aria-hidden="true">
   <defs>
@@ -1496,7 +1496,7 @@ function spotlight(query){
     <div class="welcome">${greeting}</div>
     <h1>오늘의 숏파 픽${spark}</h1>
     <form class="spotsearch" role="search" onsubmit="event.preventDefault();quickFind()">
-      ${icon(2)}<input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" autocomplete="off" placeholder="키워드로 ${mode?'롱폼':'쇼츠'} 찾기" value="${esc(query)}">
+      ${icon(2)}<input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" autocomplete="off" placeholder="쇼츠 주소 또는 키워드로 ${mode?'롱폼':'쇼츠'} 찾기" value="${esc(query)}">
       <kbd>/</kbd><button type="submit">검색</button>
     </form>
     <span class="searchInfo">검색 결과를 회원과 공유하고 검색어 인기도를 집계합니다. 개인정보는 입력하지 마세요.</span>
@@ -1532,8 +1532,8 @@ function home(query=""){
   const filtered=pool.filter(a=>rx[cat].test(a.text))
   const {show:rows,pages,dramaIds}=pickSix(filtered)
   return `${spotlight(query)}
+    ${auth?urlReport.form()+timingHub.headline():''}
     <div class="homeDeck">${pickBar(pages)}${todayTools()}</div>
-    ${auth&&!mode?urlReport.form()+timingHub.headline():''}
     <section class="featured"><div class="trio ${rows.length>3?'six':''}">
     ${rows.length>=3?rows.map((a,i)=>poster(a,i,dramaIds.has(a.id))).join(''):rows.length?`<div class="fewer">${rows.map(card).join('')}</div>`:`<div class="panel empty fewer">${mode?'이 주제의 롱폼이 아직 없어요.':auth?'이 주제에 맞는 영상이 아직 없어요.':'이 주제의 미리보기가 아직 없어요.'}
       <br><br><button class="act" onclick="${cat?"pickTopic('cat',0)":mode?"pickTopic('mode',0)":"go(2)"}">${cat?'전체 주제 보기':mode?'쇼츠 보기':'영상 검색'}</button></div>`}</div>
@@ -1832,12 +1832,13 @@ function guestPage(){
       ${o.stamp?`<span><i></i>최근 수집 <time>${esc(o.stamp.slice(5,16).replace('-','.'))}</time></span>`:''}
     </div>
     <div class="introGrid">
-      <section class="introPitch"><h1>오늘 뜨는 쇼츠를<br><em>내 채널의 다음 기획으로</em></h1>
+      <section class="introPitch"><h1>쇼츠 주소 하나로<br><em>내 영상 성과 비교</em></h1>
+        ${urlReport.guestForm()}
         <p>${o.videos?`유튜브 채널 <b>${o.channels.toLocaleString('ko-KR')}개</b>에서 모은 영상 <b>${o.videos.toLocaleString('ko-KR')}개</b>를 분석해 <br class="pitchBreak">`:''}작은 채널에서도 조회수가 빠르게 오른 쇼츠를 찾아드려요.</p>
       </section>
       <div class="signinArea">
         <section class="signinPanel">
-          <div class="signTitle">${model.open_account?'':reelsArt}<h2>${model.open_account?'내 이용 기간 확인':'숏파 로그인'}</h2><p>로그인하고 오늘의 추천 6편을 확인하세요.</p></div>
+          <div class="signTitle">${model.open_account?'':reelsArt}<h2>${model.open_account?'내 이용 기간 확인':'숏파 로그인'}</h2><p>로그인하고 쇼츠 비교 분석을 시작하세요.</p></div>
           <form id="guestLogin" onsubmit="event.preventDefault();enterShortpa()">
             <label for="visitorId">아이디</label><input id="visitorId" type="text" name="username" autocomplete="username" placeholder="아이디를 입력하세요" minlength="3" maxlength="24" value="${failed?esc($('visitorId')?.value||''):''}" required>
             <label for="visitorPw">비밀번호</label><input id="visitorPw" type="password" name="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" maxlength="256" required>
@@ -1890,7 +1891,7 @@ function render(){
   const query=$('topQuery')?.value||''
   head.innerHTML=`<div class="headerInner"><button id="burger" aria-label="메뉴" onclick="document.body.classList.toggle('open')">${icon(15)}</button><button class="mobileBrand" aria-label="숏파 홈" onclick="go(0)">${mark}<b>숏파</b></button>
     ${page===0?homeStrip():`<form class="searchbar" role="search" onsubmit="event.preventDefault();quickFind()"><button aria-label="검색">${icon(2)}</button>
-      <input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" placeholder="영상, 채널, 키워드 검색" value="${esc(query)}"><kbd>/</kbd>
+      <input id="topQuery" aria-label="통합 검색" type="search" maxlength="80" placeholder="쇼츠 주소, 영상, 채널 검색" value="${esc(query)}"><kbd>/</kbd>
     </form>`}
     <div class="right"><button class="sync ${!latest||Date.now()-recent>14400000?'late':''}" aria-label="자동 수집 현황" title="수집 현황 보기" onclick="go(7)"><b>${model.count.toLocaleString('ko-KR')}개 수집</b><span class="countUnit">·</span>${latest?esc(latest.slice(5,16)):'수집 대기'}</button><span class="sep"></span>${auth?`<button class="iconBtn bell" aria-label="관심 채널 알림 ${unread.length}개" title="관심 채널 알림" onclick="go(6)">${icon(6)}${unread.length?`<b>${unread.length>99?'99+':unread.length}</b>`:''}</button>`:''}${profile}</div></div>`
   $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${who?esc(who[0]):icon(8)}</span><span class="role"><b>${who?esc(who):'미리보기'}</b><small ${model.user?'data-left':''}>${model.admin?'관리자 계정':model.user?passLeft(model.user):'로그인하기'}</small></span>${icon(12)}</button>`
@@ -1947,6 +1948,8 @@ window.addEventListener('message',e=>{
   }
   const f=m.feedback
   const showResult=auth&&f?.op==='analyze_url'&&f.id!==notified&&f.ok
+  const entered=auth&&f?.ok&&f.id!==notified&&['login','register','owner'].includes(f.op)
+  if(f?.op==='logout'||(prev&&prev!==(m.user?.name||m.admin)))urlReport.discard()
   if(pending&&pending!==m.nonce){pending='';clearTimeout(refreshTimer)}
   if(f&&f.id!==notified){
     notified=f.id
@@ -1969,7 +1972,9 @@ window.addEventListener('message',e=>{
     resetDiscover()
   }
   if(firstRender&&(m.manage_members&&m.admin||m.open_account&&m.user))page=8
+  if(auth&&((m.open_timing&&(firstRender||entered))||(entered&&urlReport.staged())))page=11
   render()
+  if(entered)urlReport.resume()
   if(showResult)urlReport.result(m.analyzed_id)
   if(f?.op==='analyze_url'&&!f.ok)urlReport.stop()
   if(firstRender&&m.open_admin&&!m.user&&!m.admin)access('owner')

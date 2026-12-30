@@ -77,6 +77,24 @@ const timingHub = (() => {
     return `<svg class="tm-graph" role="img" aria-label="관측 구간별 시간당 조회수, 최고 ${fmt(Math.max(...points.map(p=>p.vph||0)))}회" viewBox="0 0 ${w} ${h}">${lines}${bars}</svg>${big?`<div class="tm-axis"><span>${esc(shortTime(points[0].start))}</span><span>관측 구간순 · KST</span><span>${esc(shortTime(points.at(-1).end))}</span></div>`:''}`
   }
   const metric=(k,v,note='')=>`<div><small>${k}</small><b>${esc(v)}</b>${note?`<small>${esc(note)}</small>`:''}</div>`
+  function demo(){
+    // Isolated, illustrative example. No private rows, auth changes or API calls.
+    const stamp=i=>'2026-12-30 '+String(i+9).padStart(2,'0')+':00:00'
+    const rates=[500,1000,1800,2400,3000,1500]
+    const v={peakAt:stamp(5),intervals:rates.map((vph,i)=>({start:stamp(i),end:stamp(i+1),vph}))}
+    box.innerHTML=`<section class="insight sp-demo">
+      <div class="insightBar"><h2>내 쇼츠 분석 <small>예시 데이터</small></h2><button class="close" aria-label="닫기" onclick="box.close()">✕</button></div>
+      <div class="tm-detail"><h3>필기감 좋은 볼펜, 직접 써봤어요</h3><p>게시 3일 경과 · 쇼핑 소재</p>
+      <div class="tm-figures">${metric('조회수','12만','누적 조회')}${metric('채널 표본 대비','4.0배','다른 10편 평균 3만')}${metric('구간 평균 VPH','1,500','60분 평균')}${metric('참여율','3.2%','좋아요 + 댓글')}</div>
+      <div class="tm-split"><h3>시간당 조회수</h3><small>최고 3,000회 → 최근 1,500회</small></div>
+      <div class="tm-plot">${chart(v,true)}</div>
+      <div class="sp-next"><div class="tm-split"><b>후속편 타이밍</b><span class="tm-label good">투입적기</span></div>
+      <p>채널 평균보다 조회수가 4배 높고, 시간당 조회수는 정점에서 50% 줄었습니다. 후속편으로 두 제품의 필기감을 비교해 보세요.</p></div>
+      <p>기능 설명을 위한 가상 예시입니다. 실제 영상은 관측 기록이 충분할 때만 추세를 표시합니다.</p>
+      </div><button class="act" onclick="box.close();document.getElementById('${auth?'sp-url-field':'sp-before'}')?.focus()">내 쇼츠 주소 넣기</button></section>`
+    if(!box.open)box.showModal()
+    box.scrollTop=0
+  }
   function detail(a){
     if(!auth||!calc||!shortCandidate(a))return ''
     const v=calc(a), shop=SPRelated.shopping(a), near=tools().near(a,2)
@@ -167,7 +185,7 @@ const timingHub = (() => {
     anchor.download='shortpa_timing_'+new Date(serverNow()*1000+32400000).toISOString().slice(0,10)+'.csv'
     anchor.click();setTimeout(()=>URL.revokeObjectURL(anchor.href),30000)
   }
-  return {ingest,clear,nav,headline,detail,view,exportRows,
+  return {ingest,clear,nav,headline,detail,view,exportRows,demo,
     open(tab){clear();state.tab=tab;go(11)},tab(tab){update({tab})},sort(sort){update({sort})},
     scope(scope){update({scope,tab:state.tab===8?8:0})},
     find(){update({query:$('tm-word').value.trim().slice(0,80)})},

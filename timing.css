@@ -129,3 +129,37 @@
  .sp-url input{font-size:13px;padding:0 8px}
  .sp-url .act{font-size:12px;padding:0 10px}
 }
+
+/* Keep the comparison entry point visible before and after sign-in. */
+.sp-before{margin:24px 0 10px;padding:20px;background:white;border:1px solid #dcd5ff;border-radius:18px;box-shadow:0 6px 24px #392bc408;min-width:0}
+.sp-before-title,.sp-before-title button,.sp-before form,.sp-before-tags{display:flex;align-items:center}
+.sp-before-title{justify-content:space-between;gap:8px;margin-bottom:13px}
+.sp-before-title strong{font-size:19px;font-weight:850;letter-spacing:-.6px}
+.sp-before-title button,.sp-see{font-size:13px;color:#593bd1;font-weight:750;gap:4px}
+.sp-before-title button svg{width:15px;height:15px}
+.sp-before form{gap:8px}
+.sp-before input{flex:1 1 0;width:100%;min-width:0;padding:0 12px;height:44px;border-radius:10px;font-size:14px;background:#f8f8fe;color:#191832;border:1px solid #dfdfee}
+.sp-before .act{height:44px;white-space:nowrap;font-size:14px;padding:0 16px;border-radius:10px}
+.sp-before small{display:block;font-weight:550;color:#646683;font-size:13px;line-height:1.5;margin-top:8px}
+.sp-before-tags{gap:6px;flex-wrap:wrap;margin-top:15px}
+.sp-before-tags span{font-size:12px;line-height:1.45;font-weight:650;background:#f2efff;color:#573fc3;border-radius:7px;padding:5px 10px}
+.sp-demo .insightBar small{border-radius:7px;color:#7a5005;background:#fff2d5;padding:4px 8px;font-size:12px;white-space:nowrap}
+.sp-demo .tm-plot{padding:8px;margin-block:10px}
+.sp-demo .tm-detail h3{font-size:17px}
+.sp-demo .tm-detail{padding-top:13px}
+.sp-demo>.act{width:100%}
+.sp-url .sp-see{margin-left:10px;font-size:12px}
+@media(max-width:530px){
+ .sp-before{padding:14px;margin-top:17px}
+ .sp-before-title strong{font-size:16px}
+ .sp-before-title button{font-size:12px}
+ .sp-before form{flex-wrap:wrap}
+ .sp-before input{flex-basis:100%;font-size:16px}
+ .sp-before input::placeholder{font-size:14px}
+ .sp-before .act{width:100%;height:38px}
+ .sp-before-tags{gap:4px;margin-top:10px}
+ .sp-before-tags span{font-size:11px;padding:4px 6px}
+ .sp-before small{font-size:12px}
+ .sp-demo .tm-split{flex-wrap:wrap;gap:5px}
+ .sp-url .sp-see{display:block;margin:6px 0 0}
+}

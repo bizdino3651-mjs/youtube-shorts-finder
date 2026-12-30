@@ -217,6 +217,7 @@ model["manage_members"] = model["open_admin"] and st.query_params.get("manage") 
 model["open_register"] = st.query_params.get("join") == "1"
 model["open_account"] = st.query_params.get("account") == "1"
 model["open_analysis"] = st.query_params.get("analysis") == "1"
+model["open_timing"] = st.query_params.get("timing") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
 lookup = model["rows"] if isinstance(event, dict) and event.get("op") in ("favorite", "mark") else rows
 if service.handle(event, lookup):
