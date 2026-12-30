@@ -123,8 +123,10 @@ const timingHub = (() => {
       <div class="tm-split"><b>${v.trend===NA?(v.vph==null?'최근 VPH 관측 대기':'추세 판단 대기'):v.trend}</b><small>최근 관측 ${esc(shortTime(v.last))} KST</small></div>
       <p>${esc(v.reason)}${v.status!==v.reason&&v.trend===NA?' '+esc(v.status):''}</p>
       ${valid?`<div class="tm-plot">${chart(v,true)}</div>`:''}
-      ${v.intervals.length?`<details><summary>구간별 수치 보기 · 표시용 기록 ${v.observedN}개</summary><p>기록을 추려서 최근 최대 24개 구간을 표시합니다. 간격이 짧거나 너무 길면 조회수 변화만 표시합니다.</p><div class="tm-scroll"><table><thead><tr><th>구간 시작 → 끝</th><th>조회수 변화</th><th>VPH</th></tr></thead><tbody>
-      ${v.intervals.slice(-24).reverse().map(p=>`<tr><td>${esc(shortTime(p.start))} → ${esc(shortTime(p.end))}</td><td>${fmt(p.delta)}</td><td>${fmt(p.vph)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+      ${v.observations.length?`<details><summary>관측 내역 · 표시용 기록 ${v.observedN}개</summary><p>최근 기록을 우선해 최대 30개를 표시합니다. 변화량은 표의 이전 시각과 비교합니다. VPH는 30분 이상 간격을 확보해 별도로 계산합니다.</p><div class="tm-scroll"><table><thead><tr><th>관측 시각 (KST)</th><th>조회수</th><th>변화량</th></tr></thead><tbody>
+      ${v.observations.map((p,i)=>`<tr><td>${esc(shortTime(p.stamp))}</td><td>${fmt(p.views)}</td><td>${i?net(p.views-v.observations[i-1].views):'—'}</td></tr>`).reverse().join('')}</tbody></table></div></details>`:''}
+      ${valid?`<details><summary>VPH 계산 구간 보기</summary><div class="tm-scroll"><table><thead><tr><th>구간 시작 → 끝</th><th>조회수 변화</th><th>VPH</th></tr></thead><tbody>
+      ${v.intervals.slice(-24).filter(p=>p.vph!=null).reverse().map(p=>`<tr><td>${esc(shortTime(p.start))} → ${esc(shortTime(p.end))}</td><td>${fmt(p.delta)}</td><td>${fmt(p.vph)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
       <small>숏파 자체 계산${v.ageAvg!=null?' · 비슷한 시점의 평균 '+fmt(v.ageAvg)+'회':''}${shop?' · '+esc(shop.category)+' 관련 표현 ‘'+esc(shop.matched)+'’':''}</small>
       ${urlReport.compare(a,v,pool,calc)}
       ${near.length?`<div class="tm-near"><b>같은 소재 영상</b>${near.map(({a:b,match})=>`<button onclick="analyze(${b.i})"><span>${titleFor(b)}</span><small>${esc(match)} · ${num(b.v)}회 · VPH ${fmt(calc(b).vph)}</small></button>`).join('')}</div>`:''}

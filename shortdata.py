@@ -110,6 +110,17 @@ def compact_timeline(points, *, preserve_latest_pair=False):
         if len(keep) == 30:
             break
         keep.add(index)
+    if preserve_latest_pair:
+        # Keep a measured long baseline and prioritize intra-hour readings.
+        # A long archive must not push the first of 3+ recent samples out.
+        if recent_start and len(keep) < 30:
+            baseline = min(range(recent_start), key=lambda i: abs(
+                (last - datetime.fromisoformat(points[i][0])).total_seconds() - 7 * 86400))
+            keep.add(baseline)
+        for i in range(len(points) - 1, recent_start - 1, -1):
+            if len(keep) == 30:
+                break
+            keep.add(i)
     for candidates in (range(1, recent_start), range(recent_start, len(points) - 1)):
         if len(keep) == 30:
             break

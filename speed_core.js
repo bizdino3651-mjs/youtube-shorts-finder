@@ -226,7 +226,7 @@ const SPVelocity = (() => {
         : trend === NA ? '변화가 작거나 방향이 불분명해요.' : '최근 관측 구간 기준'
       const v = {vph, peak, peakAt, peakRatio, trend, avg, multiple, sampleN, engagement,
         observedAgeHours, matched, ageAvg, ageMultiple, lastChange, longWindow,
-        ageHours, fresh, last:valid ? a.last : null, intervals, observedN:points.length,
+        ageHours, fresh, last:valid ? a.last : null, intervals, observations:points, observedN:points.length,
         verified:isShort, intervalHours:current?.hours ?? null, status, peerIds:peers.map(r=>r.id)}
       const [flag, reason] = timing(v, a.v, rates.length - 1 - peakIndex)
       v.flag = flag

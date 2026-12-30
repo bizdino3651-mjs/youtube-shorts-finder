@@ -73,11 +73,13 @@ class ServiceTest(unittest.TestCase):
             self.event(self.admin, 'analyze_url', vid=vid)
         visit('2026-12-30 12:09:00', 1000)
         visit('2026-12-30 12:20:00', 1100)
+        visit('2026-12-30 12:33:00', 1100)
         data = self.model(self.admin)
         data['timeline'] = {vid: [[f'2026-12-{d:02} 01:00:00', d] for d in range(1, 31)]}
         apply_report(data)
         self.assertEqual(len(data['timeline'][vid]), 30)
-        self.assertEqual([b for _, b in data['timeline'][vid][-2:]], [1000, 1100])
+        self.assertEqual([b for _, b in data['timeline'][vid][-3:]], [1000, 1100, 1100])
+        self.assertIn(['2026-12-23 01:00:00', 23], data['timeline'][vid])
         self.assertEqual(len(lookup.read.return_value['timeline']), 1)
 
     def setUp(self):
