@@ -228,6 +228,12 @@ function verifyTiming(){
 verifyTiming()
 
 function verifyUrlEntry(){
+  const assertHome=()=>{
+    assert.equal(runner('page'),0)
+    assert(els.main.innerHTML.includes('<h1>오늘의 숏파 픽'))
+    assert(els.main.innerHTML.includes('class="homeDeck"'))
+    assert.equal(els.pageScroll.scrollTop,0)
+  }
   let sent=null
   wnd.postMessage=e=>{if(e.type==='streamlit:setComponentValue')sent=e.value}
   const deliver=model=>wnd.message({source:wnd,origin:context.location.origin,
@@ -288,7 +294,7 @@ function verifyUrlEntry(){
   deliver(signedIn)
   assert.equal(sent?.op,'analyze_url')
   assert.equal(sent.vid,'a1234567890')
-  assert.equal(runner('page'),11)
+  assertHome()
   assert.match(els.main.innerHTML,/for="sp-url-field">쇼츠 타이밍 분석/)
   assert(!els.main.innerHTML.includes('id="sp-before"'))
   assert(!runner('urlReport.staged()'))
@@ -301,7 +307,13 @@ function verifyUrlEntry(){
   assert(els.main.innerHTML.indexOf('id="sp-url-field"')>0)
   assert(els.main.innerHTML.indexOf('id="sp-url-field"')<els.main.innerHTML.indexOf('class="homeDeck"'))
   deliver({...guest,nonce:'new-guest'})
+  el('pageScroll').scrollTop=600
   deliver({...signedIn,nonce:'direct',open_timing:true,feedback:{...signedIn.feedback,id:'three'}})
+  assertHome()
+  assert(!sent)
+  assert(!els.box.open)
+  runner('go(11)')
+  deliver({...signedIn,nonce:'manual-timing',open_timing:true,feedback:{id:'still-here',op:'refresh',ok:true}})
   assert.equal(runner('page'),11)
   assert(!sent)
   deliver({...guest,nonce:'signup-guest',feedback:{id:'four',op:'logout',ok:true}})
@@ -314,13 +326,22 @@ function verifyUrlEntry(){
   const joined={...signedIn,nonce:'joined',feedback:{id:'six',op:'register',ok:true,message:'가입 성공'}}
   deliver(joined)
   assert(!els.box.open&&!runner('urlReport.staged()'))
-  assert.equal(runner('page'),11)
+  assertHome()
   assert.equal(sent?.op,'analyze_url')
   assert.equal(sent.vid,'DKd8MI_zFow')
   sent=null
   deliver({...joined,nonce:'after-join'})
   assert(!sent)
-  console.log('URL entry: guest demo, registration first, retry, login switch, single analysis, direct link and home shortcut OK')
+  assertHome()
+  deliver({...guest,nonce:'normal-guest',feedback:{id:'seven',op:'logout',ok:true}})
+  deliver({...signedIn,nonce:'normal',feedback:{...signedIn.feedback,id:'eight'}})
+  assertHome()
+  assert(!sent&&!els.box.open)
+  deliver({...guest,nonce:'admin-guest',feedback:{id:'nine',op:'logout',ok:true}})
+  deliver({...signedIn,user:null,admin:true,open_timing:true,nonce:'owner',feedback:{id:'ten',op:'owner',ok:true}})
+  assertHome()
+  assert(!sent&&!els.box.open)
+  console.log('URL entry: guest demo, registration first, retry, login switch, single analysis, home after login and manual timing OK')
 }
 verifyUrlEntry()
 
