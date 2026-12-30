@@ -50,6 +50,10 @@ CREATE TABLE IF NOT EXISTS marks (
 CREATE TABLE IF NOT EXISTS watch_ids (
     name TEXT, channel TEXT, cid TEXT, PRIMARY KEY(name,channel)
 );
+CREATE TABLE IF NOT EXISTS creator_channels (
+    name TEXT PRIMARY KEY NOT NULL, cid TEXT NOT NULL CHECK(length(cid)=24 AND substr(cid,1,2)='UC'
+        AND cid NOT GLOB '*[^A-Za-z0-9_-]*'), title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200)
+);
 CREATE TABLE IF NOT EXISTS news_reads (
     name TEXT, token TEXT, stamp INTEGER, PRIMARY KEY(name,token)
 );
@@ -149,6 +153,20 @@ class Store:
                 yield db
         finally:
             db.close()
+
+
+    def set_creator_channel(self, name, channel):
+        """One private preference per account. @owner is a separate, reserved principal."""
+        with self._db(True) as db:
+            # An external lookup may have taken some time. Recheck on the write lock.
+            if name != "@owner" and not _member(db, name)["active"]:
+                raise ValueError("사용 가능한 이용권이 필요합니다.")
+            if channel is None:
+                db.execute("DELETE FROM creator_channels WHERE name=?", (name,))
+            else:
+                db.execute("INSERT INTO creator_channels(name,cid,title) VALUES(?,?,?) "
+                           "ON CONFLICT(name) DO UPDATE SET cid=excluded.cid,title=excluded.title",
+                           (name, channel["cid"], channel["title"]))
 
     def register(self, name, password, *, trial=True):
         """Grant a single free week on signup. trial=False models legacy pending accounts."""

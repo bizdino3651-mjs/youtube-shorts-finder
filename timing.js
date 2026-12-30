@@ -183,7 +183,7 @@ const timingHub = (() => {
   }
   function followed(a){
     const cid=observedChannel(a)
-    return mem.v.includes(a.id)||!!(cid&&(Object.hasOwn(model.watched||{},cid)||model.watch_ids?.[a.c]===cid))
+    return mem.v.includes(a.id)||!!(cid&&(Object.hasOwn(model.watched||{},cid)||model.creator_channel?.cid===cid||model.watch_ids?.[a.c]===cid))
   }
   function tools(){return explorer??=SPRelated.create(pool,model.channel_map||{})}
   function entries(){
@@ -354,6 +354,7 @@ const timingHub = (() => {
     return `<section class="tm-detail">
       <h3 class="tm-vtitle">${titleFor(a)}</h3>
       ${advice(v)}
+      ${SPStudio.points(a,v)}
       ${SPViewCurve.card(calc.curve(a))}
       ${simpleFigures(v)}
       ${changes(a,v)}
@@ -453,7 +454,7 @@ const timingHub = (() => {
     anchor.download='shortpa_timing_'+new Date(serverNow()*1000+32400000).toISOString().slice(0,10)+'.csv'
     anchor.click();setTimeout(()=>URL.revokeObjectURL(anchor.href),30000)
   }
-  return {ingest,clear,nav,headline,detail,view,exportRows,demo,
+  return {ingest,clear,nav,headline,detail,entries,view,exportRows,demo,
     open(tab){clear();state.tab=tab;go(11)},tab(tab){update({tab})},sort(sort){update({sort})},
     scope(scope){update({scope,tab:state.tab===8?8:0})},
     find(){update({query:$('tm-word').value.trim().slice(0,80)})},

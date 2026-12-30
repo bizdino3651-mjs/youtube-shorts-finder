@@ -144,6 +144,17 @@ const urlReport = (() => {
   }
   const activeJob=job=>job&&!['done','unavailable'].includes(job.status)
   const showTime=t=>new Date(t*1000+9*3600000).toISOString().slice(5,16).replace('T',' ')
+  function coverage(job){
+    if(!Number.isInteger(job?.captured))return ''
+    const {captured,missed,remaining,unknown}=job
+    const extra=unknown?' · 이전 기록 미확인 '+unknown+'회':''
+    const reason={delayed:'조회가 지연됐습니다.',limited:'조회 한도에 도달했습니다.',unavailable:'공개 상태를 확인하세요.',missed:'예정된 확인을 놓쳤습니다.'}[job.last_status]
+    return `<div class="sp-checks">
+      <div><strong>수집 ${captured}/24회</strong><span>미수집 ${missed}회 · 남은 확인 ${remaining}회${extra}</span></div>
+      <progress max="24" value="${captured}" aria-label="24시간 동안 수집한 횟수"></progress>
+      ${reason||missed?'<small>'+(reason||'')+' 기록이 없는 시간은 추정하여 채우지 않습니다.</small>':''}
+    </div>`
+  }
   function background(a){
     if(!auth||!Array.isArray(model.watch24))return ''
     const job=model.watch24.find(x=>x.vid===a.id)
@@ -152,7 +163,7 @@ const urlReport = (() => {
     return `<section class="tm-overnight"><div class="tm-split"><b>${on?'24시간 추적 중':'창을 닫아도 24시간 추적'}</b>
       <button class="mini" type="button" onclick="send('${on?'watch24_stop':'watch24_start'}',{vid:$('channelSave').dataset.vid})">${on?'추적 중지':'24시간 추적 시작'}</button></div>
       <small>${on?'추적 종료 예정 '+showTime(job.until)+' KST · 쇼츠 타이밍에서 확인':'선택한 영상만 매시간 확인합니다. 최대 5편까지 등록할 수 있습니다.'}
-      숏파 서버가 가동 중이고 조회 한도가 남아 있을 때만 수집합니다.</small></section>`
+      숏파 서버가 가동 중이고 조회 한도가 남아 있을 때만 수집합니다.</small>${coverage(job)}</section>`
   }
   function trackerList(){
     if(!auth||!model.watch24?.length)return ''
@@ -162,7 +173,7 @@ const urlReport = (() => {
       ${jobs.map(job=>{
         const a=all.find(x=>x.id===job.vid),on=activeJob(job)
         return `<div class="tm-split"><div><button class="sp-see" type="button" onclick="urlReport.run('https://youtube.com/shorts/${job.vid}')">${a?titleFor(a):esc(job.vid)}</button>
-          <small>${messages[job.status]||'상태 확인 중'}${job.checked?' · 마지막 관측 '+showTime(job.checked):''}${on?' · 다음 '+showTime(job.next_at):''} (KST)</small></div>
+          <small>${messages[job.status]||'상태 확인 중'}${job.checked?' · 마지막 관측 '+showTime(job.checked):''}${on?' · 다음 '+showTime(job.next_at):''} (KST)</small>${coverage(job)}</div>
           <button type="button" class="mini" onclick="send('watch24_stop',{vid:'${job.vid}'})">${on?'추적 중지':'목록에서 삭제'}</button></div>`
       }).join('')}</section>`
   }

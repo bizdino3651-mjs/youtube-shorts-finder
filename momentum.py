@@ -319,6 +319,23 @@ def watched_channels(model):
     return result
 
 
+def with_first_day(timeline, ordered, published):
+    """Keep at most one extra observed point for the creator's posting-hour comparison."""
+    try:
+        pub = datetime.fromisoformat(published.replace("Z", "+00:00"))
+        if pub.tzinfo is None:
+            return timeline
+        target = pub.timestamp() + 24 * HOUR
+        def distance(pair):
+            return abs(datetime.fromisoformat(pair[0]).replace(tzinfo=KST).timestamp() - target)
+        closest = min(ordered, key=distance)
+        if distance(closest) <= 2 * HOUR and closest not in timeline:
+            return sorted([*timeline, closest])
+    except (AttributeError, ValueError, OverflowError, OSError):
+        pass
+    return timeline
+
+
 def append_uploads(model, channels, uploads, store):
     """Only merge public uploads of this member's bookmarks, never other members' feeds."""
     model["watched"] = channels
@@ -327,7 +344,8 @@ def append_uploads(model, channels, uploads, store):
         return
     rows = list(model["rows"])
     positions = {row[0]: i for i, row in enumerate(rows)}
-    cutoff = clock(model["server_time"] - 33*HOUR)
+    # Preserve a first-day comparison while the public feed still lists the clip.
+    cutoff = clock(model["server_time"] - 7*24*HOUR)
     with store._db(True) as db:
         db.execute("CREATE TABLE IF NOT EXISTS public_uploads(vid TEXT, stamp TEXT, views INTEGER, PRIMARY KEY(vid,stamp))")
         db.execute("DELETE FROM public_uploads WHERE stamp<?", (cutoff,))
@@ -356,7 +374,10 @@ def append_uploads(model, channels, uploads, store):
                 ordered = sorted(points.items())
                 _record_tick(model, vid, ordered)
                 row[6:8] = list(ordered[0])
-                model["timeline"][vid] = compact_timeline(ordered)
+                timeline = compact_timeline(ordered)
+                if (model.get("creator_channel") or {}).get("cid") == cid and published:
+                    timeline = with_first_day(timeline, ordered, published)
+                model["timeline"][vid] = timeline
                 change = _day_change(ordered)
                 if change and change[2] >= clock(model["server_time"] - 6*HOUR):
                     _keep_closest(model["growth24"], vid, change)

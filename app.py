@@ -17,7 +17,7 @@ import streamlit.components.v1 as components
 ROOT = Path(__file__).resolve().parent
 CSV = ROOT / "shorts_history.csv"
 PROFILES = ROOT / "channel_stats.json"
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 st.set_page_config(page_title="숏파 · Shorts Finder", page_icon="🔥", layout="wide", initial_sidebar_state="collapsed")
 
@@ -36,13 +36,14 @@ def prepare_analysis_modules(revision):
 
 
 analysis_revision = tuple((name, hashlib.sha256((ROOT / (name + ".py")).read_bytes()).hexdigest())
-                          for name in ("shortdata", "momentum", "watch_feed", "service",
+                          for name in ("membership", "shortdata", "momentum", "watch_feed", "creator_channel", "service",
                                        "video_lookup", "report_data", "watch24"))
 prepare_analysis_modules(analysis_revision)
 
 import drama
 import landing
 import momentum
+import creator_channel
 import shortdata
 import watch24
 from video_lookup import VideoLookup
@@ -155,7 +156,7 @@ def background_observer(key, analysis_version):
 
 api_key = secret("api_key", "youtube") or secret("YOUTUBE_API_KEY")
 admin = secret("password", "admin") or secret("SHORTPA_ADMIN_PASSWORD")
-ui_scripts = ("discover.js", "speed_core.js", "related_tools.js", "url_report.js", "timing.js")
+ui_scripts = ("discover.js", "speed_core.js", "related_tools.js", "url_report.js", "timing.js", "signals.js", "studio.js")
 folder, ui_version = assets(
     (ROOT / "index.html").read_text(encoding="utf-8").replace(
         "/* TIMING_STYLE */", (ROOT / "timing.css").read_text(encoding="utf-8")),
@@ -218,7 +219,7 @@ else:
         model["window_growth"] = {period: dict(counts) for period, counts in windows.items()}
         momentum.merge_pulse(model, snapshot, archive_growth, model["server_time"])
         tracked = momentum.watched_channels(model)
-        momentum.append_uploads(model, tracked, feed.read(list(tracked)), searches.store)
+        creator_channel.append_feed(model, tracked, feed, searches.store)
         url_result = model.get("url_result")
         apply_report(model)
         momentum.refresh_growth(model, url_result)
@@ -230,6 +231,6 @@ model["open_account"] = st.query_params.get("account") == "1"
 model["open_analysis"] = st.query_params.get("analysis") == "1"
 model["open_timing"] = st.query_params.get("timing") == "1"
 event = view(model=model, default=None, key=f"finder_{ui_version}")
-lookup = model["rows"] if isinstance(event, dict) and event.get("op") in ("favorite", "mark") else rows
-if service.handle(event, lookup):
+lookup = model["rows"] if isinstance(event, dict) and event.get("op") in ("favorite", "mark", "channel_bind") else rows
+if service.handle(event, lookup, channel_map=model.get("channel_map")):
     st.rerun()

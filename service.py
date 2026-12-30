@@ -8,6 +8,8 @@ import sqlite3
 import time
 import unicodedata
 
+import creator_channel
+
 
 def _text(v, limit=128):
     if not isinstance(v, str) or len(v) > limit:
@@ -102,7 +104,7 @@ class Service:
     def reset(self):
         self._clear_search()
         for key in ("name", "until", "owner", "owner_until", "search_at", "local_term_at",
-                    "url_result", "url_at"):
+                    "url_result", "url_at", "channel_at"):
             self.s.pop(key, None)
 
     def model(self, rows, preview, stamp):
@@ -141,6 +143,8 @@ class Service:
             with self.db._db() as db:
                 for r in db.execute("SELECT kind,val FROM marks WHERE name=? ORDER BY rowid DESC", (name,)):
                     data["marks"][r["kind"]].append(r["val"])
+                selection = db.execute("SELECT cid,title FROM creator_channels WHERE name=?", (name,)).fetchone()
+                data["creator_channel"] = dict(selection) if selection else None
                 data["watch_ids"] = dict(db.execute("SELECT channel,cid FROM watch_ids WHERE name=?", (name,)))
                 data["news_read"] = [r[0] for r in db.execute(
                     "SELECT token FROM news_reads WHERE name=? AND stamp>=?", (name, data["server_time"]-8*86400))]
@@ -160,7 +164,7 @@ class Service:
             self._clear_search()
         return data
 
-    def handle(self, event, rows):
+    def handle(self, event, rows, *, channel_map=None):
         if not isinstance(event, dict) or event.get("nonce") != self.s["nonce"]:
             return False
         nonce = self.s["nonce"]
@@ -169,7 +173,7 @@ class Service:
         if not isinstance(op, str) or len(op) > 24:
             op = ""
         try:
-            msg = self.execute(op, event, rows)
+            msg = self.execute(op, event, rows, channel_map=channel_map)
             ok = True
         except ValueError as e:
             ok, msg = False, str(e)
@@ -270,7 +274,7 @@ class Service:
         self.s.update(name=user, until=now + 8 * 3600)
         return "가입이 완료됐습니다. 지금부터 7일간 무료로 이용할 수 있습니다." if op == "register" else "로그인했습니다."
 
-    def execute(self, op, e, rows):
+    def execute(self, op, e, rows, *, channel_map=None):
         now = int(time.time())
         user = None
         if op not in GUEST_OPS and not self.admin():
@@ -318,6 +322,21 @@ class Service:
             self._clear_search()
             raise ValueError("사용 가능한 이용권이 필요합니다.")
         name = user["name"] if user else "@owner"
+        if op == "channel_clear":
+            self.db.set_creator_channel(name, None)
+            return "내 채널 등록을 해제했어요."
+        if op == "channel_bind":
+            token = creator_channel.parse(_text(e.get("channel"), 512))
+            channel = creator_channel.known(token, (rows, self._live(now), self._recent()), channel_map or {})
+            if not channel:
+                if not self.api or self.video_lookup is None:
+                    raise ValueError("현재는 숏파에 수집된 채널 ID 또는 해당 채널의 /channel/ 주소만 등록할 수 있어요.")
+                if now - self.s.get("channel_at", 0) < 5:
+                    raise ValueError("5초 뒤 다시 시도해 주세요.")
+                self.s["channel_at"] = now
+                channel = self.video_lookup.channel(token)
+            self.db.set_creator_channel(name, channel)
+            return "분석할 공개 채널을 등록했어요."
         if op in ("watch24_start", "watch24_stop"):
             vid = _text(e.get("vid"), 11)
             if not re.fullmatch(r"[a-zA-Z0-9_-]{11}", vid) or self.observer is None:
@@ -362,7 +381,7 @@ class Service:
         if op == "read_news":
             tokens = e.get("tokens")
             if not isinstance(tokens, list) or not 1 <= len(tokens) <= 500 or any(
-                    not isinstance(t, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}:(?:new|[0-9]{8})", t)
+                    not isinstance(t, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}:(?:new|m(?:10|50|100)|[krf]?[0-9]{8})", t)
                     for t in tokens):
                 raise ValueError("알림 목록을 다시 확인해 주세요.")
             with self.db._db(True) as db:

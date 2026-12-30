@@ -288,7 +288,8 @@ class ServiceTest(unittest.TestCase):
         self.event(self.admin, "confirm", pid=ticket)
         self.event(self.member, "mark", kind="c", val=PRIVATE[2], vid=PRIVATE[0])
         self.assertEqual(self.model(self.member)["watch_ids"], {PRIVATE[2]: PRIVATE[14]})
-        tokens = [PRIVATE[0]+":new", PRIVATE[0]+":20261228"]
+        tokens = [PRIVATE[0]+":"+t for t in ("new", "20261228", "m10", "m50", "m100", "k20261228", "r20261228", "f20261228")]
+        self.event(self.member, "read_news", False, tokens=[PRIVATE[0]+":m11"])
         self.event(self.member, "read_news", tokens=tokens)
         self.event(self.member, "read_news", tokens=tokens)
         self.assertCountEqual(self.model(self.member)["news_read"], tokens)

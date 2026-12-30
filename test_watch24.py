@@ -1,5 +1,5 @@
 """Deterministic tests of the development tracker. No live requests or member data."""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
 import unittest
@@ -60,6 +60,109 @@ class Watch24Test(unittest.TestCase):
         with self.store._db() as db:
             return [tuple(row) for row in db.execute(
                 "SELECT vid,cid,stamp,views FROM public_short_ticks ORDER BY stamp,vid")]
+
+    def coverage(self, now, expected, *, who="ann", watch=None):
+        item, = (watch or self.watch).list_for(who, now)
+        counts = tuple(item[k] for k in ("captured", "missed", "remaining", "unknown"))
+        self.assertEqual(counts, expected)
+        self.assertEqual(sum(counts), 24)
+        return item
+
+    def test_full_day_two_members_one_batch_per_hour_with_restarts(self):
+        for actor in ("ann", "ben"):
+            self.watch.start(actor, ID, CID, T0)
+        self.coverage(T0, (0, 0, 24, 0))
+        expected = []
+        for h in range(1, 25):
+            worker = Watch24(Store(self.path), "mock") if h in (8, 16, 24) else self.watch
+            now = T0 + h*HOUR + (17*h % 60)
+            self.fetch.return_value = [video(views=str(100+h))]
+            self.assertEqual(worker.run_due(now), 1)
+            self.assertEqual(self.watch.run_due(now + 1), 0)
+            self.assertEqual(self.fetch.call_count, h)
+            self.assertEqual(list(self.fetch.call_args.args[1]), [ID])
+            stamp = datetime.fromtimestamp(now, timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S")
+            expected.append((ID, CID, stamp, 100+h))
+            for actor in ("ann", "ben"):
+                item = self.coverage(now, (h, 0, 24-h, 0), who=actor)
+                self.assertEqual((item["checked"], item["last_status"]), (now, "ok"))
+                self.assertEqual(item["status"], "done" if h == 24 else "ok")
+        self.assertEqual(self.ticks(), expected)
+        reboot = Watch24(Store(self.path), "mock")
+        self.coverage(T0+DAY+HOUR, (24, 0, 0, 0), watch=reboot)
+        self.assertEqual(reboot.run_due(T0 + DAY + HOUR), 0)
+        self.assertEqual(reboot.list_for("ann", T0 + 2*DAY), [])
+        reboot.run_due(T0 + 2*DAY)
+        with self.store._db() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM shortpa_watch24_progress").fetchone()[0], 0)
+        self.assertEqual(self.fetch.call_count, 24)
+
+    def test_full_day_failures_and_server_gap_never_credit_other_readings(self):
+        from video_lookup import _Limit
+        self.watch.start("ann", ID, CID, T0)
+        last = 0
+        captured = 0
+        for h in range(1, 25):
+            now = T0 + h*HOUR + 15
+            if 4 <= h <= 7:
+                continue
+            failure = _Limit() if h in (3, 24) else OSError("mock") if h == 12 else None
+            self.fetch.side_effect = failure
+            self.assertEqual(self.watch.run_due(now), int(not failure))
+            if not failure:
+                captured += 1
+                last = now
+            item = self.coverage(now, (captured, h-captured, 24-h, 0))
+            self.assertEqual(item["checked"], last)
+            self.assertEqual(item["last_status"], "limited" if h in (3, 24) else
+                             "delayed" if h == 12 else "ok")
+        self.assertEqual((self.fetch.call_count, len(self.ticks())), (20, 17))
+        self.assertEqual(item["status"], "done")
+        self.assertEqual(self.watch.run_due(T0 + DAY + 120), 0)
+        self.watch.start("ann", ID, CID, T0 + DAY + 121)
+        self.coverage(T0 + DAY + 121, (0, 0, 24, 0))
+
+    def test_overlapping_lease_expiry_cannot_write_twice(self):
+        self.watch.start("ann", ID, CID, T0)
+        other = Watch24(Store(self.path), "mock")
+        def late(*args):
+            self.assertEqual(other.run_due(T0+HOUR+299), 0)
+            self.fetch.side_effect = None
+            self.fetch.return_value = [video(views="215")]
+            self.assertEqual(other.run_due(T0+HOUR+300), 1)
+            return [video(views="112")]
+        self.fetch.side_effect = late
+        self.assertEqual(self.watch.run_due(T0+HOUR), 0)
+        self.assertEqual(self.fetch.call_count, 2)
+        self.assertEqual([row[-1] for row in self.ticks()], [215])
+        self.coverage(T0+HOUR+301, (1, 0, 23, 0))
+
+    def test_old_queue_keeps_only_provable_success_and_unknown_slots(self):
+        self.watch.start("ann", ID, CID, T0)
+        # Simulate a legacy row. A second member's tick is not evidence of a
+        # successful request for this job.
+        with self.store._db(True) as db:
+            db.execute("DROP TABLE shortpa_watch24_progress")
+            db.execute("UPDATE shortpa_watch24 SET checked=?,next_at=?,status='ok'", (T0+4*HOUR, T0+5*HOUR))
+            db.execute("INSERT INTO public_short_ticks VALUES(?,?,?,?)", (ID,CID,"2026-12-30 13:09:00",95))
+        reboot = Watch24(Store(self.path), "mock")
+        self.coverage(T0+4*HOUR, (1, 0, 20, 3), watch=reboot)
+        self.assertEqual(reboot.run_due(T0+5*HOUR), 1)
+        self.coverage(T0+5*HOUR, (2, 0, 19, 3), watch=Watch24(Store(self.path), "mock"))
+
+    def test_last_slot_grace_boundary_and_unavailable(self):
+        self.watch.start("ann", ID, CID, T0)
+        grace_end = T0 + DAY + 600
+        self.coverage(grace_end, (0, 23, 1, 0))
+        item = self.coverage(grace_end+1, (0, 24, 0, 0))
+        self.assertEqual((item["status"], item["last_status"]), ("done", "missed"))
+        self.watch.run_due(grace_end+1)
+        self.fetch.assert_not_called()
+        self.watch.start("ann", ID, CID, grace_end+2)
+        self.fetch.return_value = []
+        self.watch.run_due(grace_end+2+HOUR)
+        item = self.coverage(grace_end+2+HOUR, (0, 24, 0, 0))
+        self.assertEqual((item["status"], item["last_status"]), ("unavailable", "unavailable"))
 
     def test_reject_invalid_inputs_and_absent_key_before_network(self):
         for vid, cid in [("bad", CID), (ID + "\n", CID), (ID, "UCx"), ("https://youtu.be/" + ID, CID)]:

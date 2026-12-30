@@ -102,6 +102,27 @@ class VideoLookup:
         self._lock = Lock()
         self._stripes = [Lock() for _ in range(32)]
 
+    def channel(self, token):
+        """Only called by an explicit channel_bind after local ID lookup failed."""
+        if not self._key:
+            raise ValueError("현재는 숏파에 수집된 채널 ID만 등록할 수 있어요.")
+        by_id = bool(CHANNEL.fullmatch(token))
+        params = {"id": token} if by_id else {"forHandle": token}
+        try:
+            items = _request(self._key, "channels", store=self._store, part="snippet",
+                             fields="items(id,snippet(title))", maxResults=1, **params)
+        except _Limit:
+            raise ValueError("오늘의 조회 한도에 도달했어요.") from None
+        except Exception:
+            raise ValueError("지금 채널을 확인할 수 없어요. 잠시 후 다시 시도해 주세요.") from None
+        item = items[0] if isinstance(items, list) and len(items) == 1 and isinstance(items[0], dict) else {}
+        cid, snippet = item.get("id"), item.get("snippet")
+        title = snippet.get("title") if isinstance(snippet, dict) else None
+        if (not isinstance(cid, str) or not CHANNEL.fullmatch(cid) or by_id and cid != token
+                or not isinstance(title, str) or not title.strip()):
+            raise ValueError("공개 채널을 찾지 못했어요. 채널 주소를 확인해 주세요.")
+        return {"cid": cid, "title": title.strip()[:200]}
+
     def _ticks(self, row, cutoff):
         """Keep only IDs, aggregate timestamps and counts on the local cache volume."""
         vid, cid, stamp, views = row[0], row[14], row[5], row[3]

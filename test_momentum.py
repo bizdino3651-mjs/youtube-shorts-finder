@@ -255,6 +255,21 @@ class MomentumTest(unittest.TestCase):
         model["watch_ids"]["채널 1"] = cid(2)
         self.assertEqual(m.watched_channels(model), {cid(2): "채널 1", cid(3): "채널 3"})
 
+    def test_creator_keeps_first_day_sample_without_inventing_one(self):
+        published = datetime.fromtimestamp(NOW-120*H, m.KST).isoformat()
+        channel = cid(1)
+        result = None
+        for hours in (120, 96, 20, 0):
+            result = member([], NOW-hours*H)
+            result["creator_channel"] = {"cid":channel, "title":"채널 1"}
+            feed = {channel:{"stamp":m.clock(NOW-hours*H),
+                             "videos":[[vid(1),"영상",120-hours,30,published,"short"]]}}
+            m.append_uploads(result, {channel:"채널 1"}, feed, self.store)
+        day = (m.clock(NOW-96*H), 24)
+        self.assertIn(day, result["timeline"][vid(1)])
+        self.assertEqual(m.with_first_day([], [day], published), [day])
+        self.assertEqual(m.with_first_day([], [(m.clock(NOW),120)], published), [])
+
     def test_saved_uploads_deduplicate_and_only_merge_selected_channels(self):
         def feed(t, views):
             return {cid(i): {"stamp": m.clock(t), "videos": [

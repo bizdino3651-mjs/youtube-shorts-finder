@@ -946,7 +946,7 @@ function newsFilter(n){newsMode=n;limit=12;render()}
 function newsBoard(){
   const rows=notices.filter(n=>!newsMode||(newsMode===1?n.fresh:newsMode===2?n.hot:n.unseen.length))
   const actions=unread.length?`<button class="pill" onclick="readNews()">${unread.length>250?'알림 읽음 처리':'모두 읽음'}</button>`:''
-  return `<section class="panel noticeHead"><div class="row"><h2>저장한 채널 소식 <em>${unread.length}개 안 읽음</em></h2><div class="flex">${actions}<button class="pill" onclick="send('refresh')">새로고침</button></div></div>
+  return `<section class="panel noticeHead"><div class="row"><h2>저장한 채널 소식 <em>${unread.length}개 안 읽음</em></h2><div class="flex">${actions}<button class="pill" onclick="SPStudio.open(3)">관심 알림</button><button class="pill" onclick="send('refresh')">새로고침</button></div></div>
     <p>최근 저장한 채널 20개 · 최근 7일 새 영상과 약 24시간 동안 조회수가 1만 회 이상 늘어난 영상입니다.</p>
     <div class="noticeTabs">${['전체','새 영상','급상승','안 읽음'].map((t,j)=>`<button class="chip ${newsMode===j?'on':''}" aria-pressed="${newsMode===j}" onclick="newsFilter(${j})">${t}</button>`).join('')}</div></section>
     ${rows.slice(0,limit).map(({a,fresh,hot,unseen})=>`<div class="bulletin"><div class="newsTags">
@@ -1016,7 +1016,9 @@ function send(op,fields={}){
 }
 function go(n){
   if(!model.user&&!model.admin)return
+  if(n===12&&!requireMember())return
   if(n!==11)timingHub.clear()
+  if(n!==12)SPStudio.reset()
   if(n!==8)memberTerms.clear()
   if(box.open)box.close()
   page=n;newsMode=pickOffset=cat=mode=0;limit=12;resetDiscover();document.body.classList.remove('open');$('pageScroll').scrollTop=0;render()
@@ -1299,7 +1301,7 @@ function analyze(i){
       ${a.pub?`<p>게시일 ${esc(dateMark(a.pub))}${a.likes!=null?' · 좋아요 '+num(a.likes)+'개':''}${a.comments!=null?' · 댓글 '+num(a.comments)+'개':''}</p>`:''}
     </div>
     ${scorecard?'</details>':''}
-    <div class="insightActions"><button class="mini" onclick="box.close();chan(${i})">채널 영상 보기${icon(12)}</button><button class="act" onclick="plan(${i})">${icon(17)}기획 노트 열기</button></div></section>`
+    <div class="insightActions">${auth&&/^UC[\w-]{22}$/.test(observedChannel(a))&&model.creator_channel?.cid!==observedChannel(a)?`<button class="mini" onclick="SPStudio.bindKnown(${i})">내 채널로 등록</button>`:''}<button class="mini" onclick="box.close();chan(${i})">채널 영상 보기${icon(12)}</button><button class="act" onclick="plan(${i})">${icon(17)}기획 노트 열기</button></div></section>`
   if(!box.open)box.showModal()
   box.scrollTop=0
 }
@@ -1350,6 +1352,7 @@ function plan(i,variant=0){
   const p=ideaVariant(a,variant)
   const draft=['숏파 기획 노트 · '+p.theme+' · 20초','참고 영상  '+a.t,'출처  '+a.c+'  '+link(a),'','추천 제목',...p.titles.map((t,n)=>(n+1)+'. '+t),'','첫 3초 대사  '+p.hook,'',...p.scenes.map(b=>`${b.time}  ${b.title}\n${b.body}\n`),'루프  '+p.ending].join('\n')
   box.innerHTML=`${modalHead(a,'기획 노트',17)}<div id="idea">
+    ${auth?`<button class="st-make" onclick="SPStudio.draft(${a.i})">30초 기획서 만들기 <span>제목 5개 · 도입 3개 · 대본 · 태그 10개</span></button>`:''}
     <div class="planTabs" role="group" aria-label="촬영 구성 선택">${['맞춤 제안','비교형','퀴즈형'].map((name,n)=>`<button class="chip ${variant===n?'on':''}" aria-pressed="${variant===n}" onclick="plan(${i},${n})">${name}</button>`).join('')}</div>
     <div class="quote"><small>${esc(p.theme)} · 첫 3초 대사</small>“${esc(p.hook)}”</div>
     <div class="beat"><b>추천 제목</b><div>${p.titles.map((t,n)=>`<strong>${n+1}. ${esc(t)}</strong>`).join('')}</div></div>
@@ -1957,7 +1960,7 @@ function render(){
     `<button class="pill" onclick="access('login')">로그인</button><button class="act" onclick="access('register')">회원가입</button>`
   $('wordmark').innerHTML=`${mark}<b>숏파</b><small>SHORTPA</small>`
   const sections={0:'탐색',5:'내 보관함',7:'서비스'}
-  nav.innerHTML=menus.map((s,i)=>`${i===4?timingHub.nav():''}${sections[i]?`<label>${sections[i]}</label>`:''}<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(i)}${i===8&&model.admin?'회원 및 이용권 관리':s}${i===6&&unread.length?`<span class="dot">${unread.length}</span>`:''}</button>`).join('')
+  nav.innerHTML=menus.map((s,i)=>`${i===1&&auth?SPStudio.nav():''}${i===4?timingHub.nav():''}${sections[i]?`<label>${sections[i]}</label>`:''}<button class="${page===i?'on':''}" ${page===i?'aria-current="page"':''} onclick="go(${i})">${icon(i)}${i===8&&model.admin?'회원 및 이용권 관리':s}${i===6&&unread.length?`<span class="dot">${unread.length}</span>`:''}</button>`).join('')
   const query=$('topQuery')?.value||''
   head.innerHTML=`<div class="headerInner"><button id="burger" aria-label="메뉴" onclick="document.body.classList.toggle('open')">${icon(15)}</button><button class="mobileBrand" aria-label="숏파 홈" onclick="go(0)">${mark}<b>숏파</b></button>
     ${page===0?homeStrip():`<form class="searchbar" role="search" onsubmit="event.preventDefault();quickFind()"><button aria-label="검색">${icon(2)}</button>
@@ -1966,7 +1969,7 @@ function render(){
     <div class="right"><button class="sync ${!latest||Date.now()-recent>14400000?'late':''}" aria-label="자동 수집 현황" title="수집 현황 보기" onclick="go(7)"><b>${model.count.toLocaleString('ko-KR')}개 수집</b><span class="countUnit">·</span>${latest?esc(latest.slice(5,16)):'수집 대기'}</button><span class="sep"></span>${auth?`<button class="iconBtn bell" aria-label="관심 채널 알림 ${unread.length}개" title="관심 채널 알림" onclick="go(6)">${icon(6)}${unread.length?`<b>${unread.length>99?'99+':unread.length}</b>`:''}</button>`:''}${profile}</div></div>`
   $('foot').innerHTML=`<button class="railuser" onclick="${who?'go(8)':"access('login')"}"><span class="avatar">${who?esc(who[0]):icon(8)}</span><span class="role"><b>${who?esc(who):'미리보기'}</b><small ${model.user?'data-left':''}>${model.admin?'관리자 계정':model.user?passLeft(model.user):'로그인하기'}</small></span>${icon(12)}</button>`
   const intro=page>0&&page<5?`<div class="pageTitle"><h1>${menus[page]}</h1><p>${subs[page]}</p></div>`:''
-  main.innerHTML=`<div class="${page===0?'home':page>=7&&page!==11?'wide narrow':'wide'}">${intro}${page===11?timingHub.view():page===0?home(query):page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
+  main.innerHTML=`<div class="${page===0?'home':page>=7&&page!==11&&page!==12?'wide narrow':'wide'}">${intro}${page===12?SPStudio.view():page===11?timingHub.view():page===0?home(query):page<5?discover():page<7?libraryPage():page===7?settings():page===8?account():page===9?pricing():guide()}</div>`
 }
 function quickFind(){
   const query=$('topQuery').value.trim()
@@ -2008,7 +2011,7 @@ window.addEventListener('message',e=>{
     && JSON.stringify(model.video_formats)===JSON.stringify(m.video_formats)
     && model.drama_stamp===m.drama_stamp&&JSON.stringify(model.drama_ids)===JSON.stringify(m.drama_ids)
     && JSON.stringify(model.rows?.slice(-300))===JSON.stringify(m.rows?.slice(-300))
-    && JSON.stringify(model.live)===JSON.stringify(m.live)&&model.active===m.active&&page!==11&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
+    && JSON.stringify(model.live)===JSON.stringify(m.live)&&model.active===m.active&&page!==11&&page!==12&&page!==7&&page!==8&&JSON.stringify(model.user)===JSON.stringify(m.user)&&model.admin===m.admin
   if(sameView&&!firstRender){model=m;pending='';clearTimeout(refreshTimer);if($('flash'))$('flash').hidden=true;return}
   ingest(m)
   if(box.open && $('channelSave')?.dataset?.vid){
@@ -2029,8 +2032,9 @@ window.addEventListener('message',e=>{
     notified=f.id
     if(f.ok&&['login','register','owner','logout'].includes(f.op)){
       if(box.open)box.close()
-      memberTerms.clear();grantRequest=null;page=(m.admin&&m.manage_members||m.user&&(!auth||m.open_account))?8:0;pickOffset=cat=mode=0;resetDiscover();$('pageScroll').scrollTop=0
+      memberTerms.clear();SPStudio.reset();grantRequest=null;page=(m.admin&&m.manage_members||m.user&&(!auth||m.open_account))?8:0;pickOffset=cat=mode=0;resetDiscover();$('pageScroll').scrollTop=0
     }
+    if(f.ok&&['channel_bind','channel_clear'].includes(f.op)){if(box.open)box.close();SPStudio.reset();page=12}
     if(f.ok&&f.op==='grant'){
       if(box.open)box.close()
       if(grantRequest)memberTerms.delete(grantRequest.name)
@@ -2040,7 +2044,7 @@ window.addEventListener('message',e=>{
     else if((f.op!=='refresh'||!f.ok)&&!(f.op==='login'&&!f.ok&&!m.user&&!m.admin))toast(f.message)
   }
   if(prev&&prev!==(m.user?.name||m.admin)){
-    memberTerms.clear();grantRequest=null
+    memberTerms.clear();SPStudio.reset();grantRequest=null
     if($('topQuery'))$('topQuery').value=''
     if(box.open)box.close()
     resetDiscover()
@@ -2068,7 +2072,7 @@ window.addEventListener('message',e=>{
     if(selected)analyze(selected.i)
   }
 })
-setInterval(()=>{if(!document.hidden&&!pending&&!box.open&&(model.user||model.admin))send('refresh')},120000)
+setInterval(()=>{if(!document.hidden&&!pending&&!box.open&&!document.activeElement?.closest?.('.st-bind,.st-controls')&&(model.user||model.admin))send('refresh')},120000)
 post('componentReady',{apiVersion:1})
 post('setFrameHeight',{height:790})
 </script></html>

@@ -2,7 +2,7 @@
 
 const fs=require('fs'), vm=require('vm'), assert=require('assert')
 let h=fs.readFileSync("index.html","utf8")
-let script=h.split('<script>')[1].split('</script>')[0].replace('/* DISCOVER */',()=>['discover.js','speed_core.js','related_tools.js','url_report.js','timing.js'].map(name=>fs.readFileSync(name,'utf8')).join('\n;\n'))
+let script=h.split('<script>')[1].split('</script>')[0].replace('/* DISCOVER */',()=>['discover.js','speed_core.js','related_tools.js','url_report.js','timing.js','signals.js','studio.js'].map(name=>fs.readFileSync(name,'utf8')).join('\n;\n'))
 const els={},el=k=>els[k]??={innerHTML:'',classList:{remove(){}},showModal(){this.open=true},close(){this.open=false},querySelector(){},value:''}
 const wnd={addEventListener(t,f){this[t]=f},postMessage(){},scrollTo(){}}
 wnd.parent=wnd
@@ -374,6 +374,10 @@ function verifySparseObservation(){
   runner("go(11);urlReport.result('"+id+"')")
   assert(els.box.innerHTML.includes('추적 중지')&&els.box.innerHTML.includes('watch24_stop'))
   assert(els.main.innerHTML.includes('첫 관측 대기'))
+  const partial={...tracking,nonce:'coverage',watch24:[{...job,captured:20,missed:2,remaining:2,unknown:0,last_status:'limited'}]}
+  wnd.message({source:wnd,origin:context.location.origin,data:{type:'streamlit:render',args:{model:partial}}})
+  assert(els.main.innerHTML.includes('수집 20/24회')&&els.main.innerHTML.includes('미수집 2회'))
+  assert(els.main.innerHTML.includes('조회 한도에 도달했습니다.'))
   runner('box.close()')
   console.log('Sparse timeline: short delta, independent long average, matched comparison and next check OK')
 }
