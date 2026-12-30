@@ -60,6 +60,26 @@ class ServiceTest(unittest.TestCase):
         self.event(self.admin, "logout")
         self.assertNotIn("url_result", self.admin.s)
 
+    def test_recent_url_observations_survive_cache_eviction_and_archive_sampling(self):
+        from report_data import apply_report
+        lookup = self.admin.video_lookup = Mock()
+        vid = 't0000000000'
+        def visit(stamp, count):
+            target = row(vid, '테스트')
+            target[3], target[5], target[6], target[7] = count, stamp, stamp, count
+            lookup.read.return_value = dict(row=target, fmt=[31, "short"],
+                                            timeline=[[stamp, count]], peers=[])
+            self.admin.s.pop('url_at', None)
+            self.event(self.admin, 'analyze_url', vid=vid)
+        visit('2026-12-30 12:09:00', 1000)
+        visit('2026-12-30 12:20:00', 1100)
+        data = self.model(self.admin)
+        data['timeline'] = {vid: [[f'2026-12-{d:02} 01:00:00', d] for d in range(1, 31)]}
+        apply_report(data)
+        self.assertEqual(len(data['timeline'][vid]), 30)
+        self.assertEqual([b for _, b in data['timeline'][vid][-2:]], [1000, 1100])
+        self.assertEqual(len(lookup.read.return_value['timeline']), 1)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

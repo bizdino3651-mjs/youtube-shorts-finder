@@ -1280,7 +1280,7 @@ function analyze(i){
     <div class="videoFacts"><a class="insightSelected" target="_blank" rel="noopener" href="${esc(link(a))}">${icon(21)}<b>${esc(a.t)}</b>${icon(22)}</a>
       <p>첫 수집 ${num(a.old)}회　→　최근 ${num(a.v)}회${a.speed!=null?'　·　일평균 '+growth(a)+'회':'　·　증가량 집계 중'}</p>
       ${a.day!=null?`<p class="measured">약 24시간 조회수 변화 ${dayLabel(a)}　·　${esc(daySpan(a))}</p>`:''}
-      <p>${compare(a)}</p>
+      ${auth&&isShort(a)?'':'<p>'+compare(a)+'</p>'}
       ${a.pub?`<p>게시일 ${esc(dateMark(a.pub))}${a.likes!=null?' · 좋아요 '+num(a.likes)+'개':''}${a.comments!=null?' · 댓글 '+num(a.comments)+'개':''}</p>`:''}
     </div>
     <div class="insightActions"><button class="mini" onclick="box.close();chan(${i})">채널 영상 보기${icon(12)}</button><button class="act" onclick="plan(${i})">${icon(17)}기획 노트 열기</button></div></section>`

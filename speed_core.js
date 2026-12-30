@@ -41,6 +41,27 @@ const SPVelocity = (() => {
     return NA
   }
 
+  // Keep the immediate change and long-term net rate separate from the
+  // short-window series used for peak, direction and timing decisions.
+  function changes(points) {
+    const end = points.at(-1)
+    function since(start) {
+      return {start:start.stamp, end:end.stamp,
+        hours:(end.time-start.time)/HOUR, delta:end.views-start.views}
+    }
+    const lastChange = points.length > 1 ? since(points.at(-2)) : null
+    const week = 7 * 24
+    let longWindow = null
+    for (let i = points.length - 2; i >= 0; i--) {
+      const p = since(points[i])
+      if (p.hours > 30 * 24) break
+      if (p.hours < 24 || p.delta < 0) continue
+      if (!longWindow || Math.abs(p.hours - week) < Math.abs(longWindow.hours - week))
+        longWindow = {...p, vph:p.delta / p.hours}
+    }
+    return {lastChange, longWindow}
+  }
+
   // These are ShortPa heuristics, not official YouTube or third-party scores.
   function timing(v, views, lastPeak) {
     if (!v.verified) return [NA, '쇼츠 형식 확인이 필요해요.']
@@ -49,15 +70,15 @@ const SPVelocity = (() => {
     if (!v.fresh) return [NA, v.status]
     if (v.vph >= 1000 && (v.trend === '급상승' || v.trend === '정점유지'))
       return ['폭주정점-보류', '시간당 1천 회 이상으로 급상승하거나 고점을 유지하고 있어요.']
-    if (v.multiple != null && v.ageHours >= 120 && views < 10000 && v.multiple < 1)
-      return ['저성과-후순위', '게시 5일 이상, 1만 회 미만으로 채널 표본 평균보다 낮아요.']
+    if (v.ageMultiple != null && v.observedAgeHours >= 120 && views < 10000 && v.ageMultiple < 1)
+      return ['저성과-후순위', '게시 5일 이상, 1만 회 미만으로 게시 후 비슷한 시점의 채널 평균보다 낮아요.']
     if (v.vph == null) return [NA, v.status]
     if (v.trend === NA) return [NA, v.status]
-    if (v.multiple == null)
-      return [NA, v.sampleN < 3 ? '같은 채널의 다른 쇼츠 표본이 3편 미만이에요.' : '비교 기준 조회수가 0이에요.']
-    if (views >= 100000 && v.multiple >= 3 && lastPeak >= 1 && lastPeak <= 2 &&
+    if (v.ageMultiple == null)
+      return [NA, v.matched.length < 3 ? '같은 채널에서 게시 후 비슷한 시점의 기록이 있는 쇼츠가 3편 미만이에요.' : '비슷한 시점의 평균 조회수가 0이에요.']
+    if (views >= 100000 && v.ageMultiple >= 3 && lastPeak >= 1 && lastPeak <= 2 &&
         v.peakRatio >= 0.1 && v.peakRatio <= 0.85 && (v.trend === '둔화' || v.trend === '하락'))
-      return ['투입적기', '10만 회·표본 평균 3배 이상, 최근 두 구간 안의 정점보다 속도가 15% 이상 낮아졌어요.']
+      return ['투입적기', '10만 회·게시 후 비슷한 시점의 채널 평균 3배 이상, 최근 두 구간 안의 정점보다 속도가 15% 이상 낮아졌어요.']
     return [NA, '현재 수치는 타이밍 조건에 해당하지 않아요.']
   }
 
@@ -92,16 +113,13 @@ const SPVelocity = (() => {
     }
     for (const group of byChannel.values()) {
       group.sort((a,b) => b.last.localeCompare(a.last) || a.id.localeCompare(b.id))
-      // Retain an extra sample because the target itself is never a peer.
-      if (group.length > 21) group.length = 21
     }
 
-    function calculate(a) {
-      if (cache.has(a)) return cache.get(a)
+    const histories = new WeakMap()
+    function history(a) {
+      if (histories.has(a)) return histories.get(a)
       const last = kst(a.last), first = kst(a.first), pub = pubTime(a.pub)
       const valid = count(a.v) && Number.isFinite(last) && last <= now
-      const fresh = valid && now - last <= 6 * HOUR
-      const ageHours = valid && Number.isFinite(pub) && pub <= last ? (now - pub) / HOUR : null
       const series = new Map()
       function add(stamp, views) {
         if (!valid || !count(views)) return
@@ -120,6 +138,43 @@ const SPVelocity = (() => {
       if (first <= last) add(a.first, a.old)
       add(a.last, a.v)
       const points = Array.from(series.values()).sort((a,b) => a.time - b.time)
+      const record = {last, pub, valid, points}
+      histories.set(a, record)
+      return record
+    }
+
+    // Use one real reading per other video. Do not backfill a missing age
+    // with today's cumulative count or interpolate between observations.
+    function matchedPeers(group, id, targetAge) {
+      if (targetAge == null) return []
+      const tolerance = Math.min(targetAge * 0.2, 7 * 24)
+      const matched = []
+      for (const peer of group) {
+        if (peer.id === id) continue
+        const {pub, points} = history(peer)
+        if (!Number.isFinite(pub)) continue
+        let best = null, error = Infinity
+        for (const p of points) {
+          const ageHours = (p.time - pub) / HOUR
+          const distance = Math.abs(ageHours - targetAge)
+          if (distance <= tolerance && distance <= error) {
+            best = {id:peer.id, stamp:p.stamp, views:p.views, ageHours}
+            error = distance
+          }
+        }
+        if (best) matched.push(best)
+        if (matched.length === 20) break
+      }
+      return matched
+    }
+
+    function calculate(a) {
+      if (cache.has(a)) return cache.get(a)
+      const {last, pub, valid, points} = history(a)
+      const fresh = valid && now - last <= 6 * HOUR
+      const ageHours = valid && Number.isFinite(pub) && pub <= last ? (now - pub) / HOUR : null
+      const observedAgeHours = ageHours == null ? null : (last - pub) / HOUR
+      const {lastChange, longWindow} = changes(points)
       const intervals = windows(points), recent = []
       const current = intervals.at(-1)
       // Delayed collections can still give a meaningful multi-hour average.
@@ -150,10 +205,14 @@ const SPVelocity = (() => {
       const peakRatio = vph != null && peak > 0 ? vph / peak : null
       const trend = vph != null ? direction(rates, peak) : NA
       const isShort = verified(a)
-      const peers = isShort ? (byChannel.get(channel(a)) || []).filter(r => r.id !== a.id).slice(0,20) : []
+      const group = isShort ? (byChannel.get(channel(a)) || []) : []
+      const peers = group.slice(0,21).filter(r => r.id !== a.id).slice(0,20)
       const sampleN = peers.length
       const avg = sampleN >= 3 ? peers.reduce((total,r) => total + r.v, 0) / sampleN : null
       const multiple = avg > 0 && valid ? a.v / avg : null
+      const matched = matchedPeers(group, a.id, observedAgeHours)
+      const ageAvg = matched.length >= 3 ? matched.reduce((sum,r) => sum + r.views, 0) / matched.length : null
+      const ageMultiple = ageAvg > 0 ? a.v / ageAvg : null
       // Legacy rows also use 0/0 for hidden counts. Don't invent a 0% rate.
       const engagement = valid && a.v > 0 && count(a.likes) && count(a.comments) && (a.likes || a.comments)
         ? (a.likes + a.comments) / a.v * 100 : null
@@ -166,6 +225,7 @@ const SPVelocity = (() => {
         : rates.length < 3 ? '최근 24시간 안에 비슷한 길이의 구간 3개가 연속으로 필요해요.'
         : trend === NA ? '변화가 작거나 방향이 불분명해요.' : '최근 관측 구간 기준'
       const v = {vph, peak, peakAt, peakRatio, trend, avg, multiple, sampleN, engagement,
+        observedAgeHours, matched, ageAvg, ageMultiple, lastChange, longWindow,
         ageHours, fresh, last:valid ? a.last : null, intervals, observedN:points.length,
         verified:isShort, intervalHours:current?.hours ?? null, status, peerIds:peers.map(r=>r.id)}
       const [flag, reason] = timing(v, a.v, rates.length - 1 - peakIndex)

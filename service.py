@@ -324,6 +324,19 @@ class Service:
                 raise ValueError("5초 뒤 다시 분석해 주세요.")
             self.s["url_at"] = now
             result = self.video_lookup.read(vid)
+            # The shared lookup can be evicted while a viewer is still on the
+            # report. Preserve the viewer's recent observations across cache changes.
+            previous = self.s.get("url_result")
+            if previous and previous["actor"] == name and now - previous["stamp"] < 21600:
+                prior = previous["data"]
+                if prior["row"][0] == vid and prior["row"][14] == result["row"][14]:
+                    from datetime import datetime, timedelta
+                    from shortdata import compact_timeline
+                    last = result["row"][5]
+                    cutoff = (datetime.fromisoformat(last) - timedelta(hours=6)).isoformat(" ")
+                    points = {s: v for s, v in prior["timeline"] if cutoff <= s < last}
+                    points.update(result["timeline"])
+                    result = dict(result, timeline=compact_timeline(sorted(points.items()), preserve_latest_pair=True))
             self.s["url_result"] = dict(actor=name, stamp=now, data=result)
             return "쇼츠 분석을 열었습니다."
         if op in ("search", "local_term"):

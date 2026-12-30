@@ -39,7 +39,7 @@ def apply_report(model):
                 row[14] = record[14]
         points[row[5]] = row[3]
         samples = [[s, v] for s, v in sorted(points.items()) if s and s <= row[5] and type(v) is int and v >= 0]
-        timeline[vid] = compact_timeline(samples)
+        timeline[vid] = compact_timeline(samples, preserve_latest_pair=vid == target)
         row[6], row[7] = samples[0]
         if i is None:
             positions[vid] = len(rows)

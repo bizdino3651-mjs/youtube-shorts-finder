@@ -77,7 +77,7 @@ def _day_change(points):
     return result
 
 
-def compact_timeline(points):
+def compact_timeline(points, *, preserve_latest_pair=False):
     """Keep actual observations near each of the last 24 hours and both endpoints.
 
     The input is sorted by unique KST timestamps. Compute growth on the full
@@ -86,7 +86,11 @@ def compact_timeline(points):
     if len(points) <= 30:
         return points
     last = datetime.fromisoformat(points[-1][0])
+    # The two newest readings can be in the same hourly bucket. Keep both
+    # so the detail view can show the actual change before VPH is available.
     keep = {0, len(points) - 1}
+    if preserve_latest_pair:
+        keep.add(len(points) - 2)
     hourly = {}
     recent_start = len(points) - 1
     for i in range(len(points) - 1, -1, -1):

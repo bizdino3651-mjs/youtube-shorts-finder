@@ -131,7 +131,7 @@ class VideoLookup:
                 points = [p for p in cached[2] if cutoff < p[0] < stamp][-149:]
             points.append([stamp, row[3]])  # Preserve downward corrections for the UI.
             row[6:8] = points[0]
-            result = dict(row=row, fmt=fmt, timeline=compact_timeline(points), peers=peers)
+            result = dict(row=row, fmt=fmt, timeline=compact_timeline(points, preserve_latest_pair=True), peers=peers)
             with self._lock:
                 self._cache[vid] = now, result, points
                 self._cache.move_to_end(vid)

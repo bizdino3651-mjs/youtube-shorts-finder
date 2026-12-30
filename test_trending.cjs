@@ -250,3 +250,27 @@ function verifyUrlEntry(){
   console.log('URL entry: visible demo, guest isolation, sign-in handoff, direct link and home shortcut OK')
 }
 verifyUrlEntry()
+
+function verifySparseObservation(){
+  const cid='UC'+'Q'.repeat(22)
+  const end='2026-12-30 12:20:00', previous='2026-12-30 12:09:00', old='2026-12-21 09:20:00'
+  const items=[120100,2500,3000,3500].map((views,i)=>[
+    rows[i][0],'비교 테스트 '+i,'채널',views,30,end,i?end:old,i?views:111886,
+    '생활',null,i?'2026-12-28T00:00:00Z':'2026-01-15T00:00:00Z',80,10,'KR',cid])
+  const id=items[0][0]
+  const model={active:true,user:{name:'demo',active:true,state:'approved'},admin:false,api:true,
+    nonce:'short-gap',rows:items,count:items.length,saved:[],marks:{c:[],k:[]},latest:end,
+    server_time:Date.parse('2026-12-30T12:21:00+09:00')/1000,
+    video_formats:Object.fromEntries(items.map(r=>[r[0],[30,'short']])),timeline:{[id]:[[previous,120000]]}}
+  wnd.message({source:wnd,origin:context.location.origin,data:{type:'streamlit:render',args:{model}}})
+  runner("go(11);urlReport.result('"+id+"')")
+  const h=els.box.innerHTML
+  assert(h.includes('+100회')&&h.includes('11분 동안')&&h.includes('37.5회/시간'))
+  assert(h.includes('표본 부족')&&h.includes('다음 관측')&&h.includes('최근 VPH 관측 대기'))
+  assert(!h.includes('투입적기')&&!h.includes('NaN'))
+  assert(els.main.innerHTML.includes('시간당 조회수(VPH) 높은 순'))
+  runner('box.close();timingHub.tab(6)')
+  assert(!els.main.innerHTML.includes('비교 테스트 0'))
+  console.log('Sparse timeline: short delta, independent long average, matched comparison and next check OK')
+}
+verifySparseObservation()

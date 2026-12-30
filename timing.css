@@ -77,6 +77,11 @@
 .tm-figures>div:first-child{color:var(--deep);background:#f0edff}
 .tm-axis{font-size:11px;color:var(--sub)}
 .tm-detail details{margin:8px 0}
+.tm-detail .tm-baseline,.tm-detail .tm-next-read{border-radius:10px;padding:10px 12px;background:#f5f6fa;color:#48506a;line-height:1.55}
+.tm-detail .tm-next-read{background:#eff9f7;color:#126455}
+.tm-panel .tm-help{margin:10px 0 14px;font-size:13px;line-height:1.5;color:#545b75}
+.tm-panel .tm-help b{color:var(--deep)}
+.tm-panel select{max-width:100%}
 .tm-detail .tm-scroll{max-height:180px}
 .tm-near{margin-top:12px}
 .tm-near>b{font-size:13px}
