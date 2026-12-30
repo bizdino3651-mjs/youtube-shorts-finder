@@ -2,7 +2,7 @@
 
 const fs=require('fs'), vm=require('vm'), assert=require('assert')
 let h=fs.readFileSync("index.html","utf8")
-let script=h.split('<script>')[1].split('</script>')[0].replace('/* DISCOVER */',fs.readFileSync('discover.js','utf8'))
+let script=h.split('<script>')[1].split('</script>')[0].replace('/* DISCOVER */',()=>['discover.js','speed_core.js','related_tools.js','url_report.js','timing.js'].map(name=>fs.readFileSync(name,'utf8')).join('\n;\n'))
 const els={},el=k=>els[k]??={innerHTML:'',classList:{remove(){}},showModal(){this.open=true},close(){this.open=false},querySelector(){},value:''}
 const wnd={addEventListener(t,f){this[t]=f},postMessage(){},scrollTo(){}}
 wnd.parent=wnd
@@ -139,3 +139,77 @@ function verifyDaily(){
   console.log('Daily picks, inclusive 10k/1M boundaries, real 24h growth, alerts, read status and plans OK')
 }
 verifyDaily()
+
+function verifyTiming(){
+  const stamp=h=>'2026-12-28 '+String(h).padStart(2,'0')+':00:00'
+  const cid='UC'+'X'.repeat(22)
+  const items=[120000,10000,20000,30000].map((views,i)=>[
+    rows[i][0],i?'산책 '+i:'=1+1 "볼펜" <img>', '테스트 채널', views, 30,
+    stamp(14),stamp(11),i?views-30:115000,'산책',100,'2026-12-23T00:00:00Z',2100,300,'KR',cid])
+  const id=items[0][0]
+  const sendModel=active=>{
+    const model={active,admin:false,nonce:'timing-'+active,user:{name:'timing',active,state:'approved'},
+      rows:items,count:items.length,marks:{k:[],c:[]},saved:[{video_id:id}],latest:stamp(14),
+      server_time:Date.parse('2026-12-28T14:03:00+09:00')/1000,
+      video_formats:Object.fromEntries(items.map(r=>[r[0],[30,'short']])),
+      timeline:{[id]:[[stamp(12),115500],[stamp(13),118500]]}}
+    wnd.message({source:wnd,origin:context.location.origin,data:{type:'streamlit:render',args:{model}}})
+    runner('go(11)')
+  }
+  const html=()=>els.main.innerHTML
+  const ids=()=>Array.from(html().matchAll(/youtube\.com\/shorts\/([\w-]{11})"/g),m=>m[1])
+  sendModel(true)
+  assert.equal(ids().length,4)
+  assert(!html().includes('<img>')&&html().includes('&lt;img&gt;'))
+  runner('timingHub.tab(1)')
+  assert.deepStrictEqual(ids(),[id])
+  assert(html().includes('1,500')&&html().includes('6배')&&html().includes('하락'))
+  runner('analyze(0)')
+  const detail=els.box.innerHTML
+  assert(els.box.open&&detail.includes('투입적기')&&detail.includes('2.00%'))
+  assert(detail.includes('3,000')&&detail.includes('50.0%')&&detail.includes('tm-graph'))
+  runner('box.close();timingHub.tab(4)')
+  assert.deepStrictEqual(ids(),[id])
+  let csv, clicks=0
+  context.Blob=class{constructor(parts){csv=parts.join('')}}
+  context.URL=class extends URL {static createObjectURL(){return 'blob:sample'}}
+  context.document.createElement=()=>({click(){clicks++}})
+  runner('timingHub.exportRows()')
+  assert.equal(clicks,1)
+  assert.equal(csv.trimEnd().split('\r\n').length,2)
+  assert(csv.includes(`"'=1+1 ""볼펜"" <img>"`)&&csv.includes('"1500","60","하락"'))
+  runner("timingHub.scope('shop')")
+  assert.deepStrictEqual(ids(),[id])
+  runner("timingHub.scope('saved')")
+  assert.deepStrictEqual(ids(),[id])
+  runner("timingHub.scope('all');timingHub.tab(8)")
+  assert(html().includes('키워드별 경쟁 영상')&&html().includes('산책'))
+  runner('timingHub.tab(9)')
+  assert.deepStrictEqual(ids(),[id])
+  for(const url of ['https://www.youtube.com/shorts/'+id+'?si=hidden', 'https://youtu.be/'+id,
+      'm.youtube.com/watch?v='+id+'&list=x','youtube.com/embed/'+id]){
+    assert.equal(runner('urlReport.idFrom('+JSON.stringify(url)+')'),id)
+  }
+  for(const url of ['https://youtube.com.example/shorts/'+id,'https://youtu.be/x','https://a@youtube.com/shorts/'+id]){
+    assert.equal(runner('urlReport.idFrom('+JSON.stringify(url)+')'),'')
+  }
+  runner("urlReport.run('youtu.be/"+id+"')")
+  assert(els.box.open&&els.box.innerHTML.includes('4편 중 조회수 1위'))
+  let payload
+  wnd.postMessage=e=>payload=e.value
+  runner("box.close();model.api=true;urlReport.paste({target:{},preventDefault(){},clipboardData:{getData(){return 'https://youtu.be/"+id+"?si=secret'}}})")
+  assert.equal(payload.op,'analyze_url')
+  assert.equal(payload.vid,id)
+  assert(!JSON.stringify(payload).includes('secret'))
+  const result=runner("({...model,nonce:'url-done',analyzed_id:all[0].id,feedback:{id:model.nonce,ok:true,op:'analyze_url',message:'OK'}})")
+  wnd.message({source:wnd,origin:context.location.origin,data:{type:'streamlit:render',args:{model:result}}})
+  assert(els.box.open&&els.box.innerHTML.includes('후속편 타이밍'))
+  runner("box.close()")
+  sendModel(false)
+  assert(!ids().length&&!html().includes('볼펜'))
+  assert.equal(runner('timingHub.detail(all[0])'),'')
+  runner('timingHub.exportRows()')
+  assert.equal(clicks,1)
+  console.log('Timing: member gate, observed rate, flag, detail, scopes, keyword comparison and CSV safety OK')
+}
+verifyTiming()

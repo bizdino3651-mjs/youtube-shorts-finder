@@ -26,7 +26,9 @@ def fake(key, endpoint, **params):
         result.append(dict(id=vid, snippet=dict(title=f"영상 {i}", channelId=channel(n if i != 3 else n+1),
                                                publishedAt=stamp.strftime("%Y-%m-%dT%H:%M:%SZ")),
                            status=dict(privacyStatus={4: "private", 5: "unlisted"}.get(i, "public")),
-                           statistics=dict(viewCount="0" if i == 0 else "101"),
+                           statistics=dict(viewCount="0" if i == 0 else "101",
+                                           likeCount="0" if i == 0 else "91",
+                                           commentCount=None if i == 0 else "3"),
                            contentDetails=dict(duration="PT16S" if i != 6 else "P0D"),
                            player=dict(embedWidth="405" if i != 7 else "720", embedHeight="540"),
                            liveStreamingDetails={"actualStartTime": "x"} if i == 9 else None))
@@ -54,6 +56,8 @@ class WatchFeedChecks(unittest.TestCase):
         self.assertEqual([r[1] for r in snapshot["videos"]], ["영상 0", "영상 7", "영상 8", "영상 9"])
         self.assertEqual([r[5] for r in snapshot["videos"]], ["short", "regular", "short", "live"])
         self.assertEqual(snapshot["videos"][0][2:4], [0, 16])
+        self.assertEqual(snapshot["videos"][0][6:], [0, None])
+        self.assertEqual(snapshot["videos"][1][6:], [91, 3])
         snapshot["videos"][0][1] = "modified"
         self.assertEqual(feed.read([a])[a]["videos"][0][1], "영상 0")
         worker.assert_called_once()

@@ -16,6 +16,8 @@ import drama
 import landing
 import momentum
 import shortdata
+from video_lookup import VideoLookup
+from report_data import apply_report
 from watch_feed import WatchFeed
 from membership import PRICE, Store
 from search_store import SearchStore, refresh_popular
@@ -118,16 +120,26 @@ def shared_search(schema_version, key):
     return engine
 
 
+@st.cache_resource(max_entries=1)
+def url_analysis(key):
+    return VideoLookup(key)
+
+
 api_key = secret("api_key", "youtube") or secret("YOUTUBE_API_KEY")
 admin = secret("password", "admin") or secret("SHORTPA_ADMIN_PASSWORD")
-folder, ui_version = assets((ROOT / "index.html").read_text(encoding="utf-8"),
-                            (ROOT / "discover.js").read_text(encoding="utf-8"))
+ui_scripts = ("discover.js", "speed_core.js", "related_tools.js", "url_report.js", "timing.js")
+folder, ui_version = assets(
+    (ROOT / "index.html").read_text(encoding="utf-8").replace(
+        "/* TIMING_STYLE */", (ROOT / "timing.css").read_text(encoding="utf-8")),
+    "\n;\n".join((ROOT / name).read_text(encoding="utf-8") for name in ui_scripts),
+)
 view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
 searches = shared_search(SCHEMA_VERSION, api_key)
-service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches)
+service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches,
+                  video_lookup=url_analysis(api_key))
 revision = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                  for p in shortdata.files_for(CSV) if p.exists())
 rows, preview, latest, timeline, overview, archive_growth = catalog(revision)
@@ -176,6 +188,7 @@ else:
         momentum.merge_pulse(model, snapshot, archive_growth, model["server_time"])
         tracked = momentum.watched_channels(model)
         momentum.append_uploads(model, tracked, feed.read(list(tracked)), searches.store)
+        apply_report(model)
         model["spike_threshold"] = momentum.SPIKE
 model["open_admin"] = st.query_params.get("admin") == "1"
 model["manage_members"] = model["open_admin"] and st.query_params.get("manage") == "1"

@@ -37,12 +37,13 @@ def _is_owner_id(normalized):
 
 
 class Service:
-    def __init__(self, store, session, owner_secret, api_enabled, search, search_store=None):
+    def __init__(self, store, session, owner_secret, api_enabled, search, search_store=None, video_lookup=None):
         self.db = store
         self.s = session
         self.api = bool(api_enabled)
         self.search = search
         self.search_store = search_store
+        self.video_lookup = video_lookup
         self.owner = _admin_key(owner_secret)
         self.s.setdefault("nonce", secrets.token_hex(16))
 
@@ -98,13 +99,15 @@ class Service:
 
     def reset(self):
         self._clear_search()
-        for key in ("name", "until", "owner", "owner_until", "search_at", "local_term_at"):
+        for key in ("name", "until", "owner", "owner_until", "search_at", "local_term_at",
+                    "url_result", "url_at"):
             self.s.pop(key, None)
 
     def model(self, rows, preview, stamp):
         member = self.member()
         owner = self.admin()
         if not owner and member is None:
+            self.s.pop("url_result", None)
             # The introduction page needs only the authentication controls. Do
             # not serialize a preview or replay private feedback after timeout.
             self._clear_search()
@@ -126,6 +129,11 @@ class Service:
             data["payment"] = self.db.payment_for(member["name"])
         if active:
             name = member["name"] if member else "@owner"
+            report = self.s.get("url_result")
+            if report and report["actor"] == name and data["server_time"] - report["stamp"] < 21600:
+                data["url_result"] = report["data"]
+            else:
+                self.s.pop("url_result", None)
             with self.db._db() as db:
                 for r in db.execute("SELECT kind,val FROM marks WHERE name=? ORDER BY rowid DESC", (name,)):
                     data["marks"][r["kind"]].append(r["val"])
@@ -144,6 +152,7 @@ class Service:
             data["query"] = self.s.get("query", "")
             data["search_meta"] = self.s.get("search_meta", {})
         else:
+            self.s.pop("url_result", None)
             self._clear_search()
         return data
 
@@ -305,6 +314,18 @@ class Service:
             self._clear_search()
             raise ValueError("사용 가능한 이용권이 필요합니다.")
         name = user["name"] if user else "@owner"
+        if op == "analyze_url":
+            vid = _text(e.get("vid"), 11)
+            if not re.fullmatch(r"[a-zA-Z0-9_-]{11}", vid):
+                raise ValueError("유튜브 쇼츠 주소를 확인해 주세요.")
+            if not self.api or self.video_lookup is None:
+                raise ValueError("현재 수집된 쇼츠만 분석할 수 있습니다. YouTube 조회 키를 확인해 주세요.")
+            if now - self.s.get("url_at", 0) < 5:
+                raise ValueError("5초 뒤 다시 분석해 주세요.")
+            self.s["url_at"] = now
+            result = self.video_lookup.read(vid)
+            self.s["url_result"] = dict(actor=name, stamp=now, data=result)
+            return "쇼츠 분석을 열었습니다."
         if op in ("search", "local_term"):
             return self._search(name, e, now, local=op == "local_term")
         if op == "read_news":

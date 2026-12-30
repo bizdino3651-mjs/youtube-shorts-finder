@@ -21,8 +21,28 @@ class TestData(unittest.TestCase):
             growth, timeline = {}, {}
             self.assertEqual(d.load_catalog(path, timeline=timeline, growth=growth), d.load(path))
             self.assertEqual(len(timeline["0123456789A"]), 30)
-            self.assertNotIn("2026-12-26 11:00:00", [stamp for stamp, _ in timeline["0123456789A"]])
+            self.assertEqual([views for _, views in timeline["0123456789A"][-25:]],
+                             [hour**2 for hour in range(24, 49)])
             self.assertEqual(growth, {"0123456789A": [48**2 - 24**2, "2026-12-26 11:00:00", "2026-12-27 11:00:00"]})
+
+    def test_hourly_sample_prioritizes_recent_actual_points_and_counter_corrections(self):
+        end = datetime(2026, 12, 28, 16, 32)
+        def point(minutes, views):
+            return (str(end - timedelta(minutes=minutes)), views)
+        old = [point(i * 1440, 50 - i) for i in reversed(range(2, 40))]
+        recent = [point(i, 5000 - i) for i in reversed(range(0, 1441, 10))]
+        points = old + recent
+        sampled = d.compact_timeline(points)
+        self.assertEqual(len(sampled), 30)
+        self.assertEqual(sampled[0], old[0])
+        self.assertEqual(sampled[-25:], recent[::6])
+        self.assertEqual(d.compact_timeline(sampled), sampled)
+        points[-2] = point(10, 4900)
+        corrected = d.compact_timeline(points)
+        self.assertTrue(set(points[-3:]).issubset(corrected))
+        self.assertTrue(set(corrected).issubset(points))
+        self.assertEqual(corrected, sorted(set(corrected)))
+        self.assertEqual(len(corrected), 30)
 
     def test_day_growth_gaps_freshness_and_month_boundary(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -90,7 +110,7 @@ class TestData(unittest.TestCase):
                 wr.writerow(["xx", "", "1234567890C", "test", "", "", 0])
             a, b = d.load(p)
             self.assertEqual(a, ["0123456789A", "영상, 5", "채널", 5000, 21, "2026-12-05 09:00:00",
-                                 "2026-12-01 09:00:00", 1000, "조회수", None, "", 0, 0, "", ""])
+                                 "2026-12-01 09:00:00", 1000, "조회수", None, "", None, None, "", ""])
             self.assertEqual(b[3:5], [1235, 10])
             self.assertEqual(b[3], b[7])
             p.write_text("bad", encoding="utf-8")
@@ -131,6 +151,7 @@ class TestData(unittest.TestCase):
                                      1000, "2026-12-01T03:11:42Z", 126, 19, "KR", "UC123"])
             self.assertEqual([b[4], c[4], e[4]], [0, 0, 60])
             self.assertIsNone(e[9])
+            self.assertEqual(e[11:13], [0, 0])
             self.assertEqual(e[5], "2026-12-17 17:00:00")
 
     def test_sample(self):
@@ -173,7 +194,8 @@ class TestData(unittest.TestCase):
             self.assertEqual(d.load(base)[0][3], 250)
             row, = d.load_catalog(base)
             self.assertEqual(row[3:8], [750, 58, "2027-02-01 09:00:00", "2026-12-01 09:00:00", 250])
-            self.assertEqual(row[9:], [88, "2026-11-01T00:00:00Z", 17, 2, "KR", "UC123"])
+            # Reuse channel metadata, never older engagement on new views.
+            self.assertEqual(row[9:], [88, "2026-11-01T00:00:00Z", None, None, "KR", "UC123"])
             write(feb, "2027-02-11 01:00:00", 1000, ["2026-11-01T00:00:00Z", 92, 38, 4, "KR", "UC123"])
             row, = d.load_catalog(base)
             self.assertEqual(row[3:8], [1000, 58, "2027-02-11 10:00:00", "2026-12-01 09:00:00", 250])
@@ -211,7 +233,7 @@ class TestData(unittest.TestCase):
         a, b = d.youtube("mock", "검색")
         self.assertEqual(a[0], ids[0])
         self.assertIsNone(a[9])
-        self.assertEqual(b[9:], [123, "2026-12-15T01:23:45Z", 0, 3, "KR", "1"])
+        self.assertEqual(b[9:], [123, "2026-12-15T01:23:45Z", None, 3, "KR", "1"])
         self.assertEqual(b[4], 180)
         self.assertEqual(a[5], a[6])
         self.assertEqual(a[7], 100)
@@ -221,6 +243,17 @@ class TestData(unittest.TestCase):
         self.assertNotIn("publishedAfter", fetch.call_args_list[3].kwargs)
         self.assertEqual(d._seconds("P1DT1H30M22S"), 91822)
         self.assertEqual(d._seconds("P2D"), 172800)
+
+    @patch("shortdata._fetch")
+    def test_missing_counts_are_not_invented(self, fetch):
+        stats = [{}, {"viewCount": 0, "likeCount": "0"}, {"viewCount": "10", "commentCount": "bad"}]
+        videos = [{"id": str(i).zfill(11), "statistics": s, "snippet": {"channelId": "UC"},
+                   "contentDetails": {"duration": "PT17S"}} for i,s in enumerate(stats)]
+        fetch.side_effect = [videos, []]
+        a, b = d.video_details("mock", [v["id"] for v in videos])
+        self.assertEqual((a[3], a[11:13]), (0, [0, None]))
+        self.assertEqual((b[3], b[11:13]), (10, [None, None]))
+        self.assertEqual(fetch.call_count, 2)
 
     @patch("shortdata.http.client.HTTPSConnection")
     def test_only_confirmed_daily_search_quota_is_a_pause_signal(self, connection):

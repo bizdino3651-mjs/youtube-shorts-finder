@@ -2,7 +2,7 @@
 
 Each row contains id, title, channel, views, seconds, last/first observation
 times (KST), initial views, keyword, subscribers, upload time (ISO), likes,
-comments, country and channel ID. Unknown subscriber counts stay null.
+comments, country and channel ID. Unavailable counts stay null.
 """
 
 import csv
@@ -31,12 +31,13 @@ TOPICS = [
 ]
 
 
-def _count(value, default=0):
-    try:
-        result = int((value or "").replace(",", ""))
-        return result if result >= 0 else default
-    except ValueError:
-        return default
+def _count(value):
+    """Public numeric counters can be hidden. Only an explicit zero means zero."""
+    text = str(value).strip()
+    if not re.fullmatch(r"[0-9]{1,19}|[0-9]{1,3}(?:,[0-9]{3}){1,6}", text):
+        return None
+    n = int(text.replace(",", ""))
+    return n if n <= 2**63 - 1 else None
 
 
 def files_for(base_path):
@@ -76,6 +77,44 @@ def _day_change(points):
     return result
 
 
+def compact_timeline(points):
+    """Keep actual observations near each of the last 24 hours and both endpoints.
+
+    The input is sorted by unique KST timestamps. Compute growth on the full
+    observations first. Use the remaining slots to show older history.
+    """
+    if len(points) <= 30:
+        return points
+    last = datetime.fromisoformat(points[-1][0])
+    keep = {0, len(points) - 1}
+    hourly = {}
+    recent_start = len(points) - 1
+    for i in range(len(points) - 1, -1, -1):
+        stamp, views = points[i]
+        seconds = (last - datetime.fromisoformat(stamp)).total_seconds()
+        if seconds > 86400:
+            break
+        recent_start = i
+        hour = int((seconds + 1800) // 3600)
+        error = abs(seconds - hour * 3600)
+        if hour not in hourly or error < hourly[hour][0]:
+            hourly[hour] = error, i
+        # Don't smooth a recent counter correction into a spurious rising rate.
+        if i and views < points[i - 1][1] and len(keep) <= 28:
+            keep.update((i - 1, i))
+    for _, index in hourly.values():
+        if len(keep) == 30:
+            break
+        keep.add(index)
+    for candidates in (range(1, recent_start), range(recent_start, len(points) - 1)):
+        if len(keep) == 30:
+            break
+        pool = [i for i in candidates if i not in keep]
+        size = min(len(pool), 30 - len(keep))
+        keep.update(pool[int((i + 0.5) * len(pool) / size)] for i in range(size))
+    return [points[i] for i in sorted(keep)]
+
+
 def _read_files(paths, timeline=None, growth=None):
     found, metadata_stamps = {}, {}
     observations = {} if timeline is not None or growth is not None else None
@@ -100,9 +139,7 @@ def _read_files(paths, timeline=None, growth=None):
                     growth[vid] = change
             if timeline is None or len(points) < 3:
                 continue  # The card itself already carries both endpoints.
-            if len(points) > 30:
-                points = [points[round(i * (len(points) - 1) / 29)] for i in range(30)]
-            timeline[vid] = points
+            timeline[vid] = compact_timeline(points)
     return rows
 
 
@@ -146,17 +183,18 @@ def _merge(path, found, metadata_stamps, timeline=None):
                     prev[6:8] = [stamp, views]
                 if not prev or stamp > prev[5] or (stamp == prev[5] and extended):
                     initial = prev[6:8] if prev else [stamp, views]
-                    extra = prev[9:] if prev else [None, "", 0, 0, "", ""]
+                    # Metadata can outlive a sample. Engagement must be observed
+                    # alongside this view count, including in legacy archives.
+                    extra = prev[9:] if prev else [None, "", None, None, "", ""]
+                    extra[2:4] = [_count(likes), _count(comments)]
                     found[vid] = [
                         vid, entry["title"] or "", entry["channel_title"] or "", views,
                         seconds, stamp, *initial, entry["keyword"] or "", *extra,
                     ]
                 if extended and stamp >= metadata_stamps.get(vid, ""):
                     metadata_stamps[vid] = stamp
-                    found[vid][9:] = [
-                        _count(subscribers, None), published, _count(likes),
-                        _count(comments), country, cid,
-                    ]
+                    found[vid][9:11] = [_count(subscribers), published]
+                    found[vid][13:15] = [country, cid]
     except FileNotFoundError:
         return
     except (OSError, UnicodeError, csv.Error):
@@ -299,17 +337,19 @@ def video_details(key, ids, query="", longform=False):
         if not VIDEO_ID.fullmatch(vid) or seconds <= 0 or (seconds > 180) != bool(longform):
             continue
         snip = item.get("snippet", {})
-        stats = item.get("statistics", {})
+        stats = item.get("statistics") or {}
         cid = snip.get("channelId", "")
         channel = channels.get(cid, {})
-        cstats = channel.get("statistics", {})
+        cstats = channel.get("statistics") or {}
         subs = cstats.get("subscriberCount")
-        subscribers = None if subs is None or cstats.get("hiddenSubscriberCount") else int(subs)
-        views = int(stats.get("viewCount", 0))
+        subscribers = None if cstats.get("hiddenSubscriberCount") else _count(subs)
+        views = _count(stats.get("viewCount"))
+        if views is None:
+            continue
         rows.append([
             vid, snip.get("title", ""), snip.get("channelTitle", ""), views, seconds, stamp,
             stamp, views, query, subscribers, snip.get("publishedAt", ""),
-            int(stats.get("likeCount", 0)), int(stats.get("commentCount", 0)),
+            _count(stats.get("likeCount")), _count(stats.get("commentCount")),
             channel.get("snippet", {}).get("country", ""), cid,
         ])
     return rows

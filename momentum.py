@@ -6,7 +6,7 @@ import threading
 import time
 
 from channel_stats import CHANNEL, FORMAT, _video_format
-from shortdata import KST, VIDEO_ID, _day_change, _fetch
+from shortdata import KST, VIDEO_ID, _count, _day_change, _fetch, compact_timeline
 
 HOUR = 3600
 INTERVAL = 600
@@ -55,7 +55,13 @@ class Pulse:
         self.stamp = 0
         with store._db(True) as db:
             db.execute("CREATE TABLE IF NOT EXISTS public_pulse (vid TEXT, stamp INTEGER, views INTEGER, "
-                       "seconds INTEGER, kind TEXT, subs INTEGER, cid TEXT, published TEXT, PRIMARY KEY(vid, stamp))")
+                       "seconds INTEGER, kind TEXT, subs INTEGER, cid TEXT, published TEXT, "
+                       "likes INTEGER, comments INTEGER, PRIMARY KEY(vid, stamp))")
+            # Earlier sessions only stored view counts. Leave their new fields null.
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(public_pulse)")}
+            for field in ("likes", "comments"):
+                if field not in columns:
+                    db.execute(f"ALTER TABLE public_pulse ADD COLUMN {field} INTEGER")
             db.execute("CREATE INDEX IF NOT EXISTS pulse_by_stamp ON public_pulse(stamp)")
         self._restore(int(time.time()))
 
@@ -85,17 +91,20 @@ class Pulse:
                 group = ids[i:i+50]
                 items = _fetch(self.key, "videos", id=",".join(group), maxWidth=720, maxHeight=720,
                                part="snippet,statistics,contentDetails,player,liveStreamingDetails",
-                               fields="items(id,snippet(channelId,publishedAt,liveBroadcastContent),statistics(viewCount),"
+                               fields="items(id,snippet(channelId,publishedAt,liveBroadcastContent),"
+                               "statistics(viewCount,likeCount,commentCount),"
                                "contentDetails(duration),player(embedWidth,embedHeight),"
                                "liveStreamingDetails(actualStartTime,scheduledStartTime))")
                 for item in items:
                     vid, sn = item.get("id"), item.get("snippet") or {}
-                    views = str((item.get("statistics") or {}).get("viewCount", ""))
+                    stats = item.get("statistics") or {}
+                    views = _count(stats.get("viewCount"))
                     cid = sn.get("channelId", "")
                     seconds, kind = _video_format(item)
                     if (vid in group and seconds > 0 and kind in ("short", "regular")
-                            and views.isdecimal() and CHANNEL.fullmatch(cid)):
-                        found[vid] = (int(views), seconds, kind, cid, sn.get("publishedAt", ""))
+                            and views is not None and CHANNEL.fullmatch(cid)):
+                        found[vid] = (views, seconds, kind, cid, sn.get("publishedAt", ""),
+                                      _count(stats.get("likeCount")), _count(stats.get("commentCount")))
             subs = {}
             channels = sorted({v[3] for v in found.values() if v[0] >= 1_000_000})
             for i in range(0, len(channels), 50):
@@ -109,9 +118,11 @@ class Pulse:
                         subs[item["id"]] = int(st["subscriberCount"])
             with self.store._db(True) as db:
                 db.execute("DELETE FROM public_pulse WHERE stamp<?", (now-33*HOUR,))
-                db.executemany("INSERT OR REPLACE INTO public_pulse VALUES(?,?,?,?,?,?,?,?)",
-                               [(vid, now, views, seconds, kind, subs.get(cid), cid, pub)
-                                for vid, (views, seconds, kind, cid, pub) in found.items()])
+                db.executemany("INSERT OR REPLACE INTO public_pulse "
+                               "(vid,stamp,views,seconds,kind,subs,cid,published,likes,comments) "
+                               "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                               [(vid, now, views, seconds, kind, subs.get(cid), cid, pub, likes, comments)
+                                for vid, (views, seconds, kind, cid, pub, likes, comments) in found.items()])
             with self.lock:
                 self._restore(now)
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, sqlite3.Error):
@@ -146,13 +157,14 @@ def merge_pulse(model, snapshot, archive_growth, now):
             if views >= 1_000_000:
                 r[9] = latest["subs"]
             r[10], r[14] = latest["published"] or row[10], latest["cid"]
+            r[11:13] = [latest[k] if k in latest.keys() else None for k in ("likes", "comments")]
             formats[vid] = [latest["seconds"], latest["kind"]]
             growth.pop(vid, None)
         if cutoff <= end <= upper:
             change = _day_change(points)
             _keep_closest(growth, vid, change)
         if len(points) >= 3:
-            timeline[vid] = points if len(points) <= 30 else [points[round(i*(len(points)-1)/29)] for i in range(30)]
+            timeline[vid] = compact_timeline(points)
     model["rows"], model["growth24"] = rows, growth
 
 
@@ -201,7 +213,7 @@ def append_uploads(model, channels, uploads, store):
             if cid not in channels:
                 continue
             stamp = batch["stamp"]
-            for vid, title, views, seconds, published, kind in batch["videos"]:
+            for vid, title, views, seconds, published, kind, *counts in batch["videos"]:
                 db.execute("INSERT OR IGNORE INTO public_uploads VALUES (?,?,?)", (vid, stamp, views))
                 i = positions.get(vid)
                 if i is None:
@@ -213,12 +225,15 @@ def append_uploads(model, channels, uploads, store):
                 points.update(model["timeline"].get(vid, ()))
                 points.update({row[6]: row[7], row[5]: row[3]})
                 if stamp >= row[5]:
+                    # A cached six-field feed has no interaction counts.
+                    if stamp > row[5] or views != row[3] or counts:
+                        row[11:13] = [_count(n) for n in counts] if len(counts) == 2 else [None, None]
                     row[3:6] = [views, seconds, stamp]
+                    points[stamp] = views
                     model["video_formats"][vid] = [seconds, kind]
                 ordered = sorted(points.items())
                 row[6:8] = list(ordered[0])
-                model["timeline"][vid] = ordered if len(ordered) <= 30 else [
-                    ordered[round(j*(len(ordered)-1)/29)] for j in range(30)]
+                model["timeline"][vid] = compact_timeline(ordered)
                 change = _day_change(ordered)
                 if change and change[2] >= clock(model["server_time"] - 6*HOUR):
                     _keep_closest(model["growth24"], vid, change)

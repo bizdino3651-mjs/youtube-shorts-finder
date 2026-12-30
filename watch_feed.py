@@ -5,8 +5,8 @@ import re
 from threading import Lock, Thread
 import time
 
-from channel_stats import CHANNEL, FORMAT, _count, _date, _video_format
-from shortdata import KST, VIDEO_ID, _fetch
+from channel_stats import CHANNEL, FORMAT, _date, _video_format
+from shortdata import KST, VIDEO_ID, _count, _fetch
 
 
 HOUR = 3600
@@ -54,10 +54,14 @@ def _scan(key, channels):
         if not cid or ids.get(vid) != cid or (video.get("status") or {}).get("privacyStatus") != "public":
             continue
         title, published = snip.get("title"), _date(snip.get("publishedAt"))
-        views = _count((video.get("statistics") or {}).get("viewCount"))
+        stats = video.get("statistics") or {}
+        views = _count(stats.get("viewCount"))
         seconds, kind = _video_format(video)
         if isinstance(title, str) and title and views is not None and seconds > 0 and _recent(published, now):
-            results[cid]["videos"].append([vid, title, views, seconds, published, kind])
+            results[cid]["videos"].append([
+                vid, title, views, seconds, published, kind,
+                _count(stats.get("likeCount")), _count(stats.get("commentCount")),
+            ])
     for record in results.values():
         record["videos"].sort(key=lambda row: row[4][:19], reverse=True)
     return results

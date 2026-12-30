@@ -42,7 +42,9 @@ def fake_api(key, endpoint, **options):
         raise AssertionError(endpoint)
     return [dict(id=v, snippet=dict(channelId=cid(int(v)), publishedAt=PUBLISHED,
                                     liveBroadcastContent="live" if v == vid(3) else "none"),
-                 statistics=dict(viewCount="bad" if v == vid(4) else "1000500"),
+                 statistics=dict(viewCount="bad" if v == vid(4) else "1000500",
+                                 likeCount="0" if v == vid(2) else "9123",
+                                 commentCount=None if v == vid(2) else "456"),
                  contentDetails=dict(duration="PT30S"),
                  player=dict(embedHeight="720", embedWidth="405")) for v in ids]
 
@@ -90,15 +92,57 @@ class MomentumTest(unittest.TestCase):
         for call in self.fetch.call_args_list:
             self.assertLessEqual(len(call.kwargs["id"].split(",")), 50)
         self.assertEqual(snapshot[vid(1)][0]["subs"], 10_000)
+        self.assertIn("statistics(viewCount,likeCount,commentCount)", self.fetch.call_args_list[0].kwargs["fields"])
         self.assertIsNone(snapshot[vid(2)][0]["subs"])
         self.assertNotIn(vid(3), snapshot)
         self.assertNotIn(vid(4), snapshot)
         restored = m.Pulse(self.store, "")
         self.assertEqual(restored.stamp, NOW)
         self.assertEqual(restored.snapshot[vid(1)][0]["views"], 1_000_500)
+        self.assertEqual(restored.snapshot[vid(1)][0]["likes"], 9123)
+        self.assertEqual(restored.snapshot[vid(1)][0]["comments"], 456)
         restored._restore(NOW+33*H+1)
         self.assertEqual(restored.snapshot, {})
         self.assertEqual(restored.stamp, 0)
+
+    def test_existing_pulse_table_upgrades_in_place_and_preserves_observations(self):
+        with self.store._db(True) as db:
+            db.execute("CREATE TABLE public_pulse (vid TEXT, stamp INTEGER, views INTEGER, seconds INTEGER, "
+                       "kind TEXT, subs INTEGER, cid TEXT, published TEXT, PRIMARY KEY(vid, stamp))")
+            db.execute("INSERT INTO public_pulse VALUES(?,?,?,?,?,?,?,?)",
+                       (vid(1), NOW-H, 246, 30, "short", 9000, cid(1), PUBLISHED))
+        pulse = m.Pulse(self.store, "mock")
+        old = member([video(1)])
+        m.merge_pulse(old, pulse.snapshot, {}, NOW)
+        self.assertEqual(old["rows"][0][3], 246)
+        self.assertEqual(old["rows"][0][11:13], [None, None])
+        pulse._refresh([video(1)], {vid(1): [30,"short"]}, {}, NOW)
+        readings = m.Pulse(self.store, "").snapshot[vid(1)]
+        self.assertEqual([(r["views"], r["likes"], r["comments"]) for r in readings],
+                         [(246, None, None), (1_000_500, 9123, 456)])
+
+    def test_recent_hourly_history_survives_dense_pulse_and_upload_updates(self):
+        row = video(1, views=100, age=48)
+        row[6:8] = [m.clock(NOW-72*H), 32]
+        current = member([row])
+        snapshot = {vid(1): [dict(stamp=NOW-i*600, views=2000-i, seconds=30, kind="short",
+                                      published=PUBLISHED, cid=cid(1), likes=20, comments=10)
+                              for i in reversed(range(193))]}
+        m.merge_pulse(current, snapshot, {}, NOW)
+        expected = [(m.clock(NOW-i*H), 2000-i*6) for i in reversed(range(25))]
+        self.assertEqual(current["timeline"][vid(1)][-25:], expected)
+        self.assertEqual(current["timeline"][vid(1)][0], (row[6],32))
+        feed = {cid(1): {"stamp": m.clock(NOW), "videos": [
+            [vid(1), "쇼츠", 2000, 30, PUBLISHED, "short", 20, 10]]}}
+        with self.store._db(True) as db:
+            db.execute("CREATE TABLE public_uploads(vid TEXT, stamp TEXT, views INTEGER, PRIMARY KEY(vid, stamp))")
+            db.executemany("INSERT INTO public_uploads VALUES(?,?,?)",
+                           [(vid(1), m.clock(NOW-i*600), 2000-i) for i in range(193)])
+        m.append_uploads(current, {cid(1): "채널 1"}, feed, self.store)
+        self.assertEqual(len(current["timeline"][vid(1)]), 30)
+        self.assertEqual(current["timeline"][vid(1)][-25:], expected)
+        self.assertEqual(current["timeline"][vid(1)][0], (row[6],32))
+        self.assertEqual(current["rows"][0][11:13], [20,10])
 
     def test_failure_keeps_previous_measurement_and_unlocks(self):
         rows, formats = [video(1)], {vid(1): [30, "short"]}
@@ -127,6 +171,8 @@ class MomentumTest(unittest.TestCase):
             vid(1): [1_000_100, m.clock(NOW-24*H), m.clock(NOW)], vid(3): archive[vid(3)]})
         self.assertEqual(first["rows"][0][3:6], [1_000_500, 30, m.clock(NOW)])
         self.assertEqual(first["rows"][0][9], 10_000)
+        self.assertEqual(first["rows"][0][11:13], [9123, 456])
+        self.assertEqual(first["rows"][1][11:13], [0, None])
         self.assertIsNone(first["rows"][1][9])
         self.assertEqual(first["video_formats"][vid(1)], [30, "short"])
         self.assertEqual(other["rows"], original)
@@ -162,6 +208,7 @@ class MomentumTest(unittest.TestCase):
         m.append_uploads(first, channels, uploads, self.store)
         self.assertEqual(first["count"], 1)
         self.assertEqual(first["rows"][0][3], 11_200)
+        self.assertEqual(first["rows"][0][11:13], [None,None])
         self.assertEqual(first["growth24"], {vid(1): [11_000, m.clock(NOW-24*H), m.clock(NOW)]})
         self.assertEqual(first["video_formats"], {vid(1): [30, "short"]})
         self.assertEqual(other["rows"], [video(1, 500)])

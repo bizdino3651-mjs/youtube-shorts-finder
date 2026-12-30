@@ -26,6 +26,40 @@ ROWS = PREVIEW + [PRIVATE]
 
 
 class ServiceTest(unittest.TestCase):
+    def test_public_url_lookup_is_gated_throttled_and_session_local(self):
+        from report_data import apply_report
+        lookup = Mock()
+        target = row("t0000000000", "공개 쇼츠")
+        peer = row("p0000000000", "비교")
+        result = dict(row=target, fmt=[31, "short"], timeline=[[STAMP, 400]],
+                      peers=[[peer, [31, "short"]]])
+        lookup.read.return_value = result
+        self.admin.video_lookup = self.public.video_lookup = lookup
+        self.event(self.public, "analyze_url", False, vid=target[0])
+        self.event(self.admin, "analyze_url", False, vid="not a url")
+        lookup.read.assert_not_called()
+        self.event(self.admin, "analyze_url", vid=target[0])
+        self.event(self.admin, "analyze_url", False, vid=target[0])
+        lookup.read.assert_called_once_with(target[0])
+        data = self.model(self.admin)
+        apply_report(data)
+        self.assertEqual(data["analyzed_id"], target[0])
+        self.assertEqual(data["peer_ids"], [peer[0]])
+        self.assertEqual(len(ROWS), 2)
+        self.assertEqual(data["count"], 4)
+        self.assertEqual(data["video_formats"][target[0]], [31, "short"])
+        self.assertNotIn("url_result", self.model(self.public))
+        # Preserve the earlier archive point without changing the cached API result.
+        old = list(target)
+        old[5:8] = ["2026-12-13 01:02:03", "2026-12-12 00:00:00", 80]
+        second = dict(active=True, rows=[old], url_result=result)
+        apply_report(second)
+        self.assertEqual(second["rows"][0][7], 80)
+        self.assertEqual(len(second["timeline"][target[0]]), 3)
+        self.assertEqual(target[7], 100)
+        self.event(self.admin, "logout")
+        self.assertNotIn("url_result", self.admin.s)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
