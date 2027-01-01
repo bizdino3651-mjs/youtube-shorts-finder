@@ -29,6 +29,7 @@ jobs:
       - name: Run collection script
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          SHORTPA_SHOP_SOURCES: ${{ secrets.SHORTPA_SHOP_SOURCES }}
         run: python collect.py
 
       - name: Prepare public channel charts
