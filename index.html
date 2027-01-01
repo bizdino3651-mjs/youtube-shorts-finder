@@ -704,6 +704,9 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 .primaryLogin{margin-top:22px;background:linear-gradient(110deg,#7255fb,#5835e0);color:white;box-shadow:0 6px 12px #6846ee22}
 .primaryLogin:hover{background:#5437d6}.primaryLogin svg{stroke-width:2.4;width:17px}
 .signProblem:not(:empty){color:#bf2a52;margin:10px 0 0;font-size:13px}
+#guestLogin[aria-busy=true] .signProblem,#authform[aria-busy=true] #problem{color:#5835d6}
+#guestLogin[aria-busy=true] .primaryLogin,#authform[aria-busy=true] .act{opacity:.8;cursor:progress}
+.authRetry{color:#5835d6;text-decoration:underline;margin:6px 0 0 6px}
 .signSplit{color:#74778e;font-size:13px;gap:12px;margin:23px 0 17px}
 .signSplit:before,.signSplit:after{content:'';height:1px;flex:1;background:#ebeaf3}
 .newLogin{color:#573bd4;background:#f3f1ff;border:1px solid #e0dbff;font-size:15px}
@@ -826,7 +829,7 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 <div id="pageScroll" tabindex="0" role="region" aria-label="숏파 페이지">
 <aside><button class="logo" id="wordmark" aria-label="숏파 홈" onclick="go(0)"></button>
 <button class="iconBtn closeRail" aria-label="메뉴 닫기" onclick="document.body.classList.remove('open')">✕</button><nav id="nav" aria-label="숏파 메뉴"></nav><footer id="foot"></footer></aside>
-<header id="head"></header><main id="main"></main>
+<header id="head"></header><main id="main"><p role="status" style="text-align:center;padding:12vh 0;color:#5835d6">숏파 화면을 준비하고 있어요…</p></main>
 </div><dialog id="box"></dialog><div id="flash" hidden role="status"></div>
 <script>
 'use strict';
@@ -1004,15 +1007,64 @@ function toast(msg,wait=3600){
   const el=$('flash');clearTimeout(timer);el.textContent=msg;el.hidden=!msg
   if(wait)timer=setTimeout(()=>el.hidden=true,wait)
 }
+let signing=null,slowTimer,attemptNumber=0,openingNonce='',plainNonce='',renderSequence=0
+function authStatus(text,busy=false,retry=false){
+  const dialog=box.open&&$('authform')
+  const form=dialog||$('guestLogin')
+  const status=dialog?$('problem'):$('guestStatus')
+  if(!form||!status){toast(text,busy?0:6000);return}
+  form.setAttribute?.('aria-busy',String(busy))
+  const submit=form.querySelector('button[type=submit]')
+  if(submit)submit.disabled=busy
+  for(const el of form.querySelectorAll?.('input')||[])el.readOnly=busy
+  status.textContent=text
+  if(retry){
+    const button=document.createElement('button')
+    button.type='button';button.className='authRetry';button.textContent='다시 불러오기'
+    button.onclick=()=>requestWorkspace(openingNonce,true)
+    status.append(button)
+  }
+}
+function clearSecrets(){
+  for(const id of ['visitorPw','pw','pw2'])if($(id))$(id).value=''
+}
+function submitAuth(op,name,password){
+  if(pending||openingNonce)return
+  if(!name||!password){authStatus('아이디와 비밀번호를 입력해 주세요.');return}
+  if(!model.nonce){authStatus('서버에 연결 중입니다. 잠시 후 다시 시도해 주세요.');return}
+  signing={op,nonce:model.nonce}
+  authStatus(op==='register'?'가입 정보를 확인하고 있어요…':'로그인 정보를 확인하고 있어요…',true)
+  // Only an explicit form submit carries credentials. Never save or replay them.
+  send(op,{name,password,attempt:++attemptNumber,ack:true,compact:typeof DecompressionStream==='function'})
+  slowTimer=setTimeout(()=>authStatus('서버 응답을 기다리고 있어요. 이 화면에서 잠시 기다려 주세요.',true),4000)
+}
+function requestWorkspace(nonce,plain=false){
+  clearTimeout(slowTimer);clearTimeout(refreshTimer)
+  openingNonce=nonce
+  pending=nonce
+  clearSecrets()
+  authStatus('로그인되었습니다. 분석 화면을 불러오고 있어요…',true)
+  post('setComponentValue',{value:{op:'workspace',nonce,plain,attempt:++attemptNumber},dataType:'json'})
+  refreshTimer=setTimeout(()=>{
+    authStatus('분석 화면 연결이 지연되고 있어요.',true,true)
+  },20000)
+}
 function send(op,fields={}){
   if(pending||!model.nonce)return
   if(!model.user&&!model.admin&&!['login','register','owner','refresh','logout'].includes(op))return
   pending=model.nonce
   if(op==='search')toast('영상을 찾고 있습니다…',0)
-  if(box.open && $('problem'))$('problem').textContent='처리 중…'
+  if(!signing&&box.open && $('problem'))$('problem').textContent='처리 중…'
   post('setComponentValue',{value:{op,nonce:pending,...fields},dataType:'json'})
   clearTimeout(refreshTimer)
-  refreshTimer=setTimeout(()=>{pending='';toast('응답이 늦어지고 있습니다. 상태를 새로고침해 주세요.')},50000)
+  refreshTimer=setTimeout(()=>{
+    pending=''
+    if(signing){
+      clearTimeout(slowTimer)
+      authStatus(signing.op==='register'?'가입 결과를 받지 못했어요. 로그인으로 가입 여부를 확인해 주세요.':'서버 응답을 받지 못했어요. 연결을 확인한 뒤 다시 로그인해 주세요.')
+      signing=null
+    }else toast('응답이 늦어지고 있습니다. 상태를 새로고침해 주세요.')
+  },signing?20000:50000)
 }
 function go(n){
   if(!model.user&&!model.admin)return
@@ -1561,6 +1613,7 @@ function home(query=""){
     <p class="guideNote">최근 수집 ${esc(latest||'기록 없음')} KST · ${mode?'일반 영상':'재생 시간 3분 이하의 쇼츠 후보'} 기준 · 일평균 변화는 첫 수집과 최근 수집 사이의 조회수 차이로 계산합니다.</p>`
 }
 function access(type='login'){
+  if(signing||openingNonce)return
   const owner=type==='owner', join=type==='register'
   const forVideo=!owner&&!auth&&urlReport.staged()
   const heading=forVideo?(join?'숏파 회원가입':'숏파 로그인'):owner?'관리자 로그인 <small>v7.0</small>':model.open_account&&!join?'내 이용 기간 확인':'숏파 계정'
@@ -1573,14 +1626,13 @@ function access(type='login'){
       <label>아이디<input id="uid" name="username" autocomplete="username" required minlength="3" maxlength="24" placeholder="${owner?'관리자 아이디':join?'한글, 영문, 숫자, 밑줄 3~24자':'아이디를 입력하세요'}"></label>
       <label>비밀번호<input id="pw" name="password" type="password" autocomplete="${join?'new-password':'current-password'}" ${join?'minlength="10"':''} maxlength="${join?128:256}" required placeholder="${owner?'관리자 비밀번호':join?'10자 이상':'비밀번호를 입력하세요'}"></label>
       ${join?'<label>비밀번호 확인<input id="pw2" type="password" autocomplete="new-password" required></label><p class="desc">테스트용 계정입니다. 다른 곳에서 쓰지 않는 비밀번호를 사용하세요. 서버가 초기화되면 가입 정보가 사라질 수 있습니다.</p>':''}
-      <div id="problem" role="alert"></div><button class="act pink">${join?'가입하고 7일 무료로 시작':'로그인'}</button>
+      <div id="problem" role="alert"></div><button type="submit" class="act pink">${join?'가입하고 7일 무료로 시작':'로그인'}</button>
     </form>`}
     <p style="text-align:center;margin-top:15px"><button class="muted" onclick="access('${owner?'login':'owner'}')">${owner?'회원 로그인':'관리자 로그인'}</button></p>`
   if($('authform'))$('authform').onsubmit=e=>{
     e.preventDefault();const password=$('pw').value
     if(join&&password!==$('pw2').value){$('problem').textContent='비밀번호가 서로 다릅니다.';return}
-    send(type,{password,name:$('uid').value.trim()})
-    $('pw').value='';if(join)$('pw2').value=''
+    submitAuth(type,$('uid').value.trim(),password)
   }
   if(!box.open)box.showModal()
   box.querySelector('input')?.focus()
@@ -1915,7 +1967,7 @@ function guestPage(){
           <form id="guestLogin" onsubmit="event.preventDefault();enterShortpa()">
             <label for="visitorId">아이디</label><input id="visitorId" type="text" name="username" autocomplete="username" placeholder="아이디를 입력하세요" minlength="3" maxlength="24" value="${failed?esc($('visitorId')?.value||''):''}" required>
             <label for="visitorPw">비밀번호</label><input id="visitorPw" type="password" name="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" maxlength="256" required>
-            <div class="signProblem" role="alert">${failed?esc(model.feedback.message):''}</div>
+            <div id="guestStatus" class="signProblem" role="alert">${failed?esc(model.feedback.message):''}</div>
             <button type="submit" class="primaryLogin">로그인${icon(12)}</button>
           </form>
           <div class="signSplit">숏파가 처음이신가요?</div>
@@ -1938,10 +1990,7 @@ function guestPage(){
   </div>`
 }
 function enterShortpa(){
-  if(pending)return
-  const field=$('visitorPw')
-  send('login',{name:$('visitorId').value.trim(),password:field.value})
-  field.value=''
+  submitAuth('login',$('visitorId').value.trim(),$('visitorPw').value)
 }
 
 function render(){
@@ -1991,12 +2040,52 @@ document.addEventListener('keydown',e=>{
 /* DISCOVER */
 document.addEventListener('click',e=>{if(!e.target.closest('aside,#burger'))document.body.classList.remove('open')})
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('open')})
+async function unpack(packed){
+  const data=Uint8Array.from(atob(packed),c=>c.charCodeAt(0))
+  const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Response(stream).json()
+}
 window.addEventListener('message',e=>{
   if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='streamlit:render')return
   const m=e.data.args?.model
-  if(!m||m.nonce===model.nonce)return
+  if(!m?.nonce||m.nonce===model.nonce)return
+  if(m.opening){
+    if(m.nonce!==openingNonce&&m.feedback?.ok)requestWorkspace(m.nonce)
+    return
+  }
+  const seq=++renderSequence
+  if(!m.packed){receiveModel(m);return}
+  // A slower decode must never replace a more recent logout or response.
+  unpack(m.packed).then(data=>{
+    if(seq===renderSequence&&data.nonce===m.nonce)receiveModel(data)
+  },()=>{
+    if(seq!==renderSequence||plainNonce===m.nonce)return
+    plainNonce=m.nonce
+    requestWorkspace(m.nonce,true)
+  })
+})
+function receiveModel(m){
   const firstRender=!model.nonce
   const prev=model.user?.name||model.admin
+  const guest=!m.user&&!m.admin
+  const interrupted=guest&&((signing&&m.feedback?.id!==signing.nonce)||
+    (prev&&m.feedback?.op!=='logout')||(m.feedback?.ok&&['login','owner','register'].includes(m.feedback.op)))
+  if(interrupted){
+    m={...m,feedback:{id:'expired-'+m.nonce,op:'login',ok:false,message:'연결이 초기화됐어요. 비밀번호를 다시 입력해 로그인해 주세요.'}}
+  }
+  if(!firstRender&&guest&&!prev&&!signing&&!openingNonce&&!m.feedback&&
+      ($('visitorId')?.value||$('visitorPw')?.value||(box.open&&$('authform')))){
+    // A new, idle server session must not replace a form while it is being typed.
+    model=m
+    return
+  }
+  if(signing||openingNonce){
+    clearTimeout(slowTimer);clearTimeout(refreshTimer)
+    pending='';openingNonce='';signing=null
+    clearSecrets()
+    authStatus(guest?m.feedback?.message||'다시 로그인해 주세요.':'')
+  }
+  plainNonce=''
   if(prev!==(m.user?.name||m.admin)||!m.active)urlReport.stop()
   if(prev!==(m.user?.name||m.admin)||!m.active)timingHub.clear()
   const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.count===m.count&&model.api===m.api
@@ -2071,7 +2160,7 @@ window.addEventListener('message',e=>{
       &&model.channel_charts[observedChannel(a)].videos.length>=30)||featured[0]||data[0]
     if(selected)analyze(selected.i)
   }
-})
+}
 setInterval(()=>{if(!document.hidden&&!pending&&!box.open&&!document.activeElement?.closest?.('.st-bind,.st-controls')&&(model.user||model.admin))send('refresh')},120000)
 post('componentReady',{apiVersion:1})
 post('setFrameHeight',{height:790})

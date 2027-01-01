@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import patch
 
-from landing import overview
+from landing import overview, snapshot
 
 
 def row(n, title="화제의 영상", channel="채널", seconds=45, views=200, old=100,
@@ -10,6 +11,24 @@ def row(n, title="화제의 영상", channel="채널", seconds=45, views=200, ol
 
 
 class LandingTest(unittest.TestCase):
+    @patch("landing.revision", return_value="same")
+    def test_guest_snapshot_rejects_missing_malformed_or_nonpublic_fields(self, revision):
+        for invalid in (None, {}, {"landing": None}, {"landing": {"overview": {}}}):
+            self.assertIsNone(snapshot(invalid, "unused"))
+        revision.assert_not_called()
+        summary = overview([row(1)])
+        doc = {"landing": {"overview": summary, "revision": "same"}}
+        self.assertEqual(snapshot(doc, "unused"), summary)
+        summary["pick"]["keyword"] = "private term"
+        self.assertIsNone(snapshot(doc, "unused"))
+        summary["pick"] = None
+        summary["ranking"] = [{"c": {}, "sub": None, "speed": 5}]
+        self.assertIsNone(snapshot(doc, "unused"))
+        summary.update(overview([]))
+        self.assertEqual(snapshot(doc, "unused"), overview([]))
+        revision.return_value = None
+        self.assertIsNone(snapshot(doc, "unused"))
+
     def test_empty_and_missing_measurements(self):
         self.assertEqual(overview([]), dict(videos=0, channels=0, stamp="", pick=None, ranking=[]))
         result = overview([row(1, subscribers=None, first="2026-12-21 10:00:00")])

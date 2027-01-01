@@ -1,4 +1,6 @@
 """숏파 · Shorts Finder. Public recommendations and a gated test workspace."""
+import base64
+import gzip
 import hashlib
 import importlib
 import json
@@ -8,6 +10,7 @@ import sys
 import tempfile
 import threading
 import weakref
+from concurrent.futures import Future
 from functools import partial
 from pathlib import Path
 
@@ -20,6 +23,14 @@ PROFILES = ROOT / "channel_stats.json"
 SCHEMA_VERSION = 8
 
 st.set_page_config(page_title="숏파 · Shorts Finder", page_icon="🔥", layout="wide", initial_sidebar_state="collapsed")
+
+boot = st.empty()
+if "shortpa_session" not in st.session_state:
+    boot.markdown(
+        '<div role="status" style="padding:12vh 1rem;text-align:center;color:#5835d6">'
+        '<strong>숏파</strong><br>접속 중입니다. 첫 접속에는 시간이 조금 더 걸릴 수 있어요.</div>',
+        unsafe_allow_html=True,
+    )
 
 
 @st.cache_resource(max_entries=1, show_spinner=False)
@@ -36,7 +47,7 @@ def prepare_analysis_modules(revision):
 
 
 analysis_revision = tuple((name, hashlib.sha256((ROOT / (name + ".py")).read_bytes()).hexdigest())
-                          for name in ("membership", "shortdata", "momentum", "watch_feed", "creator_channel", "service",
+                          for name in ("membership", "shortdata", "landing", "momentum", "watch_feed", "creator_channel", "service",
                                        "video_lookup", "report_data", "watch24"))
 prepare_analysis_modules(analysis_revision)
 
@@ -66,7 +77,7 @@ iframe[title*="shortpa"],iframe[src*="shortpa"],iframe[data-testid="stCustomComp
 </style>""", unsafe_allow_html=True)
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def assets(shell, script):
     # Serve a separate static directory. No application files or database are shared.
     folder = Path(tempfile.mkdtemp(prefix="shortpa-ui-"))
@@ -76,46 +87,58 @@ def assets(shell, script):
     return str(folder), hashlib.sha256(page.encode("utf-8")).hexdigest()[:12]
 
 
-@st.cache_resource(max_entries=2)
+@st.cache_resource(max_entries=2, show_spinner=False)
 def catalog(revision, analysis_version):
     timeline, growth, windows = {}, {}, {}
     items = shortdata.load_catalog(CSV, timeline=timeline, growth=growth, window_growth=windows)
     return items, shortdata.sample(items), items[0][5] if items else "", timeline, landing.overview(items), growth, windows
 
 
-@st.cache_data(ttl=21600, max_entries=1, show_spinner=False)
+@st.cache_resource(ttl=21600, max_entries=1, show_spinner=False)
 def drama_reserve(key, clips):
-    if not key:
-        return []
-    try:
-        return shortdata.video_details(key, clips)
-    except Exception:
-        return []
+    # Optional recommendations must never block login. Only the public result
+    # is shared. The next normal refresh picks it up without polling YouTube.
+    result = Future()
+
+    def load():
+        try:
+            result.set_result(shortdata.video_details(key, clips))
+        except Exception:
+            result.set_result([])
+
+    if key:
+        try:
+            threading.Thread(target=load, name="shortpa-reserve", daemon=True).start()
+        except RuntimeError:
+            result.set_result([])
+    else:
+        result.set_result([])
+    return result
 
 
-@st.cache_resource(max_entries=3)
+@st.cache_resource(max_entries=3, show_spinner=False)
 def drama_picks(revision, drama_stamp, reserve, _featured, _rows):
     return drama.pick(_featured, _rows, reserve=reserve)
 
 
-@st.cache_resource(max_entries=2)
-def profiles(revision):
+@st.cache_resource(max_entries=2, show_spinner=False)
+def profiles(revision, profile_revision, analysis_version):
     try:
         doc = json.loads(PROFILES.read_text(encoding="utf-8"))
         if isinstance(doc.get("channels"), dict) and isinstance(doc.get("map"), dict):
             formats = doc.get("formats")
-            return doc["channels"], doc["map"], formats if isinstance(formats, dict) else {}
+            return doc["channels"], doc["map"], formats if isinstance(formats, dict) else {}, landing.snapshot(doc, CSV)
     except (OSError, ValueError, AttributeError):
         pass
-    return {}, {}, {}
+    return {}, {}, {}, None
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def database(schema_version):
     return Store(Path.home() / ".shortpa" / "demo.sqlite3")
 
 
-@st.cache_resource(max_entries=1)
+@st.cache_resource(max_entries=1, show_spinner=False)
 def tracking(key, analysis_version):
     return momentum.Pulse(database(SCHEMA_VERSION), key), WatchFeed(key)
 
@@ -131,7 +154,7 @@ def secret(name, section=None):
     return os.getenv(name, "").strip() if not section else ""
 
 
-@st.cache_resource(max_entries=1)
+@st.cache_resource(max_entries=1, show_spinner=False)
 def shared_search(schema_version, key):
     # Cache across sessions. If the resource is evicted, the weakly referenced
     # worker exits on its next tick. It never calls Streamlit from a thread.
@@ -144,7 +167,7 @@ def shared_search(schema_version, key):
     return engine
 
 
-@st.cache_resource(max_entries=1)
+@st.cache_resource(max_entries=1, show_spinner=False)
 def url_analysis(key, analysis_version):
     return VideoLookup(key, store=database(SCHEMA_VERSION))
 
@@ -152,6 +175,26 @@ def url_analysis(key, analysis_version):
 @st.cache_resource(max_entries=1, show_spinner=False)
 def background_observer(key, analysis_version):
     return watch24.launch(database(SCHEMA_VERSION), key, "shortpa")
+
+
+def transport(model, compact):
+    """Compress only a checked, session-specific response. Never cache it."""
+    if not compact or not model["active"] or len(model["rows"]) < 500:
+        return model
+    raw = json.dumps(model, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return {"nonce": model["nonce"], "packed": base64.b64encode(gzip.compress(raw, compresslevel=1)).decode("ascii")}
+
+
+def handle_auth(event):
+    if not isinstance(event, dict) or event.get("op") not in ("login", "register", "owner", "logout"):
+        return False
+    if not service.handle(event, []):
+        return False
+    if session["feedback"]["ok"]:
+        opening = event["op"] != "logout"
+        session["compact"] = opening and event.get("compact") is True
+        session["ack"] = opening and event.get("ack") is True
+    return True
 
 
 api_key = secret("api_key", "youtube") or secret("YOUTUBE_API_KEY")
@@ -170,14 +213,38 @@ searches = shared_search(SCHEMA_VERSION, api_key)
 service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches,
                   video_lookup=url_analysis(api_key, analysis_revision),
                   observer=background_observer(api_key, analysis_revision))
+widget_key = f"finder_{ui_version}"
+# A keyed Streamlit component may already have delivered a new submit. Consume
+# it once, before rendering the previous screen. Service.handle checks the nonce.
+incoming = st.session_state.get(widget_key)
+handle_auth(incoming)
+if session.pop("ack", False):
+    # Acknowledge first, without any private rows. The browser requests its
+    # workspace with a password-free message. Access is checked again below.
+    view(model={"opening": True, "nonce": session["nonce"], "feedback": session["feedback"]},
+         default=None, key=widget_key)
+    boot.empty()
+    st.stop()
+
 revision = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
                  for p in shortdata.files_for(CSV) if p.exists())
-rows, preview, latest, timeline, overview, archive_growth, windows = catalog(revision, analysis_revision)
+channels, vid_channels, formats, overview = profiles(
+    revision, PROFILES.stat().st_mtime_ns if PROFILES.exists() else None, analysis_revision)
+rows, preview, latest = [], [], ""
+# Skip the historical charts entirely on the public page once the scheduled
+# collector has published a matching summary. Old snapshots still work.
+if session.get("name") or service.admin() or overview is None:
+    rows, preview, latest, timeline, overview, archive_growth, windows = catalog(revision, analysis_revision)
 try:
     model = service.model(rows, preview, latest)
 except ValueError:
     service.reset()
     model = service.model(rows, preview, latest)
+except (sqlite3.Error, OSError):
+    service.reset()
+    session["feedback"] = dict(id=session.get("feedback", {}).get("id", session["nonce"]),
+                               op="login", ok=False, message="회원 정보 조회가 지연되고 있어요. 잠시 후 다시 로그인해 주세요.")
+    model = service.model([], [], "")
 model["monthly_price"] = PRICE
 dramas = []
 if not model["admin"] and model["user"] is None:
@@ -190,7 +257,11 @@ else:
     except (sqlite3.Error, ValueError, OSError):
         featured = {"rows": [], "stamp": 0}
     model["drama_stamp"] = featured["stamp"]
-    reserve = drama_reserve(api_key, tuple(drama.FEATURES)) if len(drama.pick(featured["rows"], [], 6)) < 6 else []
+    reserve = []
+    if len(drama.pick(featured["rows"], [], 6)) < 6:
+        task = drama_reserve(api_key, tuple(drama.FEATURES))
+        if task.done():
+            reserve = task.result()
     dramas = drama_picks(revision, featured["stamp"], reserve, featured["rows"], rows)
     model["drama_ids"] = [row[0] for row in dramas]
     model["drama_checked"] = reserve[0][5] if reserve else ""
@@ -201,7 +272,6 @@ else:
         model["rows"] = model["rows"] + additional
         if model["active"]:
             model["count"] = len(model["rows"])
-    channels, vid_channels, formats = profiles(PROFILES.stat().st_mtime_ns if PROFILES.exists() else None)
     # Restrict preview charts to the same video and channel IDs as the preview.
     shown = model["rows"] + model.get("live", [])
     model["video_formats"] = {
@@ -230,7 +300,17 @@ model["open_register"] = st.query_params.get("join") == "1"
 model["open_account"] = st.query_params.get("account") == "1"
 model["open_analysis"] = st.query_params.get("analysis") == "1"
 model["open_timing"] = st.query_params.get("timing") == "1"
-event = view(model=model, default=None, key=f"finder_{ui_version}")
+event = view(model=transport(model, session.get("compact")), default=None, key=widget_key)
+boot.empty()
+# Some component versions only provide the submit as the return value. Never
+# replay an old form submission or interpret a transport message as an action.
+if isinstance(event, dict) and event.get("op") == "workspace":
+    if event.get("nonce") == session["nonce"] and event.get("plain") is True and session.get("compact"):
+        session["compact"] = False
+        st.rerun()
+    st.stop()
+if handle_auth(event):
+    st.rerun()
 lookup = model["rows"] if isinstance(event, dict) and event.get("op") in ("favorite", "mark", "channel_bind") else rows
 if service.handle(event, lookup, channel_map=model.get("channel_map")):
     st.rerun()

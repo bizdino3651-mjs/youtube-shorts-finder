@@ -13,6 +13,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+import landing
 from shortdata import KST, VIDEO_ID, _fetch, _seconds, load_catalog, sample
 
 CHANNEL = re.compile(r"UC[A-Za-z0-9_-]{22}")
@@ -212,7 +213,7 @@ def _formats(rows, key, previous, now, deadline):
     return formats
 
 
-def update(rows, key, path="channel_stats.json", now=None):
+def update(rows, key, path="channel_stats.json", now=None, *, source_revision=None):
     """Bound channel snapshots and batched video checks to the same deadline."""
     deadline = time.monotonic() + 150
     now = (now or datetime.now(KST)).astimezone(KST)
@@ -264,17 +265,28 @@ def update(rows, key, path="channel_stats.json", now=None):
     keep = sorted(channels, key=lambda c: channels[c]["stamp"], reverse=True)[:MAX_CHANNELS]
     formats = _formats(rows, key, old.get("formats", {}), now, deadline)
     result = {"channels": {cid: channels[cid] for cid in keep}, "map": mapped, "formats": formats}
-    if result != old and (old or mapped or keep):
+    if source_revision:
+        result["landing"] = {"revision": source_revision, "overview": landing.overview(rows)}
+    if result != old and (old or mapped or keep or source_revision):
         _write(path, result)
     print(f"채널 개요 갱신 {updated}개, 보유 {len(keep)}개")
     return result
+
+
+def update_catalog(key, base_path="shorts_history.csv", path="channel_stats.json"):
+    """Generate the guest summary from the same local rows as the channel charts."""
+    before = landing.revision(base_path)
+    rows = load_catalog(base_path)
+    # A concurrent collection must not label a mixed read as current.
+    stable = before if before and before == landing.revision(base_path) else None
+    return update(rows, key, path, source_revision=stable)
 
 
 if __name__ == "__main__":
     api_key = os.getenv("YOUTUBE_API_KEY", "").strip()
     if api_key:
         try:
-            update(load_catalog("shorts_history.csv"), api_key)
+            update_catalog(api_key)
         except (OSError, ValueError, AttributeError, TypeError, KeyError):
             print("::warning::채널 개요를 갱신하지 못해 기존 기록을 유지합니다.")
     else:

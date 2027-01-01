@@ -6,7 +6,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from channel_stats import FORMAT_BATCHES, KST, _avatar, _formats, _video_format, update
+import landing
+from channel_stats import FORMAT_BATCHES, KST, _avatar, _formats, _video_format, update, update_catalog
+from shortdata import load_catalog
 
 
 def archive(i, legacy=False):
@@ -44,6 +46,42 @@ class ChannelSnapshots(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "channel_stats.json"
         self.now = datetime(2026, 12, 21, 16, tzinfo=KST)
+
+    @patch("channel_stats._fetch", side_effect=fake)
+    def test_guest_summary_includes_monthly_history_and_detects_stale_data(self, fetch):
+        base = self.path.with_name("shorts_history.csv")
+        monthly = base.parent / "history" / "shorts_2027-01.csv"
+        monthly.parent.mkdir()
+        header = "timestamp,keyword,video_id,title,channel_title,view_count,duration_sec\n"
+        base.write_text(header + "2026-12-31T00:00:00Z,private term,00000000001,공연,채널,100,25\n",
+                        encoding="utf8")
+        latest = header + "2027-01-01T00:00:00Z,private term,00000000001,공연,채널,500,25\n"
+        monthly.write_text(latest, encoding="utf8")
+        update_catalog("test-key", base, self.path)
+        doc = json.loads(self.path.read_text(encoding="utf8"))
+        summary = landing.snapshot(doc, base)
+        self.assertEqual(summary, landing.overview(load_catalog(base)))
+        self.assertEqual(summary["ranking"][0]["speed"], 400)
+        self.assertNotIn("private term", str(doc))
+        self.assertNotIn("test-key", str(doc))
+        monthly.write_text(latest.replace("500", "600"), encoding="utf8")
+        self.assertIsNone(landing.snapshot(doc, base))
+        monthly.write_text(latest, encoding="utf8")
+        self.assertEqual(landing.snapshot(doc, base), summary)
+        extra = monthly.with_name("shorts_2027-02.csv")
+        extra.write_text(header, encoding="utf8")
+        self.assertIsNone(landing.snapshot(doc, base))
+        extra.unlink()
+        base.write_text(header, encoding="utf8")
+        self.assertIsNone(landing.snapshot(doc, base))
+
+    @patch("channel_stats._fetch", side_effect=fake)
+    def test_concurrent_change_skips_guest_summary(self, fetch):
+        with patch("channel_stats.load_catalog", return_value=[archive(1)]), \
+                patch("landing.revision", side_effect=["earlier", "later"]):
+            result = update_catalog("test-key", path=self.path)
+        self.assertNotIn("landing", result)
+        self.assertTrue(result["channels"])
 
     @patch("channel_stats._fetch", side_effect=fake)
     def test_safe_ordered_content_and_budget(self, fetch):
