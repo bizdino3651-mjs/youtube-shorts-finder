@@ -3,11 +3,13 @@ import csv
 import json
 import os
 import random
+import re
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from shortdata import METADATA, VIDEO_ID, _fetch, _seconds
+from channel_stats import CHANNEL, _date, _video_format
+from shortdata import METADATA, VIDEO_ID, _fetch
 
 BASE = ("timestamp", "keyword", "video_id", "title", "channel_title", "view_count", "duration_sec")
 HEADER = BASE + METADATA
@@ -20,9 +22,71 @@ TOPICS = (
 )
 LIMIT = 80
 WATCH_LIMIT = 20  # Keep the combined cap within two channel requests.
+SHOP_TAG = "관심 쇼핑채널"
 
 
-def history(path, *, now=None, due=None):
+def _shop_sources():
+    """Accept at most 30 [channel title, public reference video ID] pairs, without logging them."""
+    raw = os.getenv("SHORTPA_SHOP_SOURCES", "").strip()
+    if not raw:
+        return {}
+    try:
+        pairs = json.loads(raw)
+        if not isinstance(pairs, list) or len(pairs) > 30:
+            raise ValueError
+        sources = {}
+        for pair in pairs:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ValueError
+            name, vid = pair
+            if (not isinstance(name, str) or not 0 < len(name.strip()) <= 150 or not isinstance(vid, str)
+                    or not VIDEO_ID.fullmatch(vid) or vid in sources):
+                raise ValueError
+            sources[vid] = "".join(name.split()).casefold()
+        return sources
+    except (ValueError, RecursionError):
+        print("::warning::관심 쇼핑채널 설정 오류. 기존 수집만 진행합니다.")
+        return {}
+
+
+def _shop_uploads(key, sources, rounds):
+    # Resolve stable IDs from public videos. A matching channel name alone is insufficient.
+    videos = _fetch(key, "videos", part="snippet,status", id=",".join(sources),
+                    fields="items(id,snippet(channelId,channelTitle),status(privacyStatus))")
+    channels = {}
+    for item in videos:
+        vid = item.get("id")
+        info = item.get("snippet") or {}
+        cid = info.get("channelId")
+        if (vid in sources and isinstance(cid, str) and CHANNEL.fullmatch(cid)
+                and (item.get("status") or {}).get("privacyStatus") == "public"
+                and "".join(str(info.get("channelTitle")).split()).casefold() == sources[vid]):
+            channels[vid] = cid
+    if len(channels) < len(sources):
+        print(f"::warning::관심 쇼핑채널 {len(channels)}/{len(sources)}곳 확인. 기준 영상과 채널명을 점검하세요.")
+    # Rotate by completed rounds. Skipped clock slots and shuffled API results cannot starve a group.
+    start = 3 * (rounds % ((len(sources) + 2) // 3))
+    group = {channels[v] for v in list(sources)[start:start + 3] if v in channels}
+    owners = {}
+    if group:
+        items = _fetch(key, "channels", part="contentDetails", id=",".join(sorted(group)))
+        for item in items[:len(group)]:
+            cid = item.get("id")
+            playlist = ((item.get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
+            if cid not in group or not isinstance(playlist, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", playlist):
+                continue
+            try:
+                uploads = _fetch(key, "playlistItems", part="contentDetails", playlistId=playlist, maxResults=5)
+                for upload in uploads[:5]:
+                    vid = (upload.get("contentDetails") or {}).get("videoId")
+                    if isinstance(vid, str) and VIDEO_ID.fullmatch(vid):
+                        owners[vid] = cid
+            except (ValueError, AttributeError, TypeError):
+                print("::warning::관심 쇼핑채널 한 곳의 신작 조회를 건너뜁니다.")
+    return set(channels.values()), owners
+
+
+def history(path, *, now=None, due=None, rounds=None):
     latest = {}
     if not path.exists():
         return latest
@@ -41,6 +105,8 @@ def history(path, *, now=None, due=None):
             stamp, word, vid, _, _, views, seconds = row[:7]
             if not VIDEO_ID.fullmatch(vid):
                 continue
+            if rounds is not None:
+                rounds.add(stamp[:13])
             if (due is not None and earliest <= stamp <= latest_start
                     and seconds.isdecimal() and 0 < int(seconds) <= 180):
                 due.add(vid)
@@ -105,7 +171,9 @@ def _watchlist(latest, due, verified):
     core = ranked[:12]
     ready = sorted((latest.keys() & due) - set(core),
                    key=lambda v: (v in confirmed, latest[v][2], v), reverse=True)
-    return list(dict.fromkeys(core + ready + ranked))[:WATCH_LIMIT]
+    # Protect four of the eight day-comparison slots for due shopping uploads, if any.
+    shopping = [v for v in ready if latest[v][1] == SHOP_TAG][:4]
+    return list(dict.fromkeys(core + shopping + ready + ranked))[:WATCH_LIMIT]
 
 
 def _utc(now):
@@ -137,13 +205,15 @@ def collect_shorts(path="shorts_history.csv", now=None, key=None, *, previous=()
     if not key:
         raise ValueError("GitHub Actions의 YOUTUBE_API_KEY를 확인해 주세요.")
     path = Path(path)
+    sources = _shop_sources()
     due = set()
-    latest = history(path, now=now, due=due)
+    rounds = set() if sources else None
+    latest = history(path, now=now, due=due, rounds=rounds)
     if any(row[0][:13] == stamp[:13] for row in latest.values()):
         print("이번 UTC 시간대 수집이 이미 완료됐습니다.")
         return 0
     for archive in previous:
-        for vid, stats in history(archive, now=now, due=due).items():
+        for vid, stats in history(archive, now=now, due=due, rounds=rounds).items():
             if vid not in latest or stats[0] > latest[vid][0]:
                 latest[vid] = stats
     hour = int(now.timestamp()) // 3600
@@ -171,24 +241,46 @@ def collect_shorts(path="shorts_history.csv", now=None, key=None, *, previous=()
     for vid in watch + tracked(latest, now):
         targets.setdefault(vid, (latest[vid][1], None))
 
-    def details(ids, endpoint, part):
+    shops, owners = set(), {}
+    if sources:
+        try:
+            shops, owners = _shop_uploads(key, sources, len(rounds))
+        except (ValueError, AttributeError, TypeError, KeyError):
+            print("::warning::관심 쇼핑채널 조회 실패. 기존 수집을 계속합니다.")
+
+    def details(ids, endpoint, part, **kwargs):
         for start in range(0, len(ids), 50):
             try:
-                yield from _fetch(key, endpoint, part=part, id=",".join(ids[start:start + 50]))
+                yield from _fetch(key, endpoint, part=part, id=",".join(ids[start:start + 50]), **kwargs)
             except ValueError:
                 print(f"::warning::{endpoint} 일부 항목을 가져오지 못했습니다.")
 
+    # Up to 15 upload IDs share the normal details batches. Seeds alone are never saved.
+    ids = list(dict.fromkeys([*owners, *targets]))
+    part, options = "snippet,statistics,contentDetails", {}
+    if shops:
+        part += ",status,player,liveStreamingDetails"
+        options = {"maxWidth": 720, "maxHeight": 720}
     selected = {}
-    for item in details(list(targets), "videos", "snippet,statistics,contentDetails"):
+    for item in details(ids, "videos", part, **options):
         vid = item.get("id")
-        if vid not in targets or vid in selected:
+        if (vid not in targets and vid not in owners) or vid in selected:
             continue
-        word, longform = targets[vid]
-        snippet, stats = item.get("snippet", {}), item.get("statistics", {})
-        seconds = _seconds(item.get("contentDetails", {}).get("duration", ""))
+        word, longform = targets.get(vid, ("", False))
+        snippet, stats = item.get("snippet") or {}, item.get("statistics") or {}
+        seconds, kind = _video_format(item)
+        cid = snippet.get("channelId")
+        if not snippet.get("title") or not snippet.get("channelTitle"):
+            continue
+        if cid in shops and kind == "short" and (item.get("status") or {}).get("privacyStatus") == "public":
+            pub = _date(snippet.get("publishedAt"))
+            if pub and now - timedelta(days=14) <= datetime.fromisoformat(pub) <= now and owners.get(vid, cid) == cid:
+                word, longform = SHOP_TAG, False
+        if vid not in targets and not word:
+            continue
         if seconds <= 0 or (longform is not None and (seconds > 180) != longform):
             continue
-        if not str(stats.get("viewCount", "")).isdecimal() or not snippet.get("channelId"):
+        if not str(stats.get("viewCount", "")).isdecimal() or not cid:
             continue
         selected[vid] = (word, seconds, snippet, stats)
         if len(selected) == LIMIT + len(watch):
@@ -209,6 +301,10 @@ def collect_shorts(path="shorts_history.csv", now=None, key=None, *, previous=()
             channel.get("snippet", {}).get("country", ""), cid,
         ])
     extend(path, new_rows)
+    if sources:
+        tagged = {vid for vid, row in selected.items() if row[0] == SHOP_TAG}
+        print(f"관심 쇼핑채널 | 채널 확인 {len(shops)}/{len(sources)}곳, 업로드 조회 {len(owners)}편, "
+              f"신규 {len(tagged - latest.keys())}편, 재측정 {len(tagged & latest.keys())}편")
     added = len(selected.keys() - latest.keys())
     print(f"UTC {stamp} | {path.name} | 신규 영상 {added}개, 기존 영상 갱신 {len(selected)-added}개")
     return len(new_rows)

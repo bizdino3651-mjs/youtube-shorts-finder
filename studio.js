@@ -2,7 +2,9 @@
 const SPStudio = (() => {
   const tabs=['내 채널','급상승 레이더','쇼핑 쇼츠','관심 알림']
   let tab=0,take=10,category='',term='',editing=false
-  const reset=()=>{tab=0;take=10;term=category='';editing=false;visible=[]}
+  let shelf='',excludeNote=''
+  const excluded=new Set()
+  const reset=()=>{tab=0;take=10;term=category=shelf=excludeNote='';excluded.clear();editing=false;visible=[]}
   function open(n=0){reset();tab=n;go(12)}
   const int=n=>Math.round(n).toLocaleString('ko-KR')
   const dec=n=>n.toLocaleString('ko-KR',{maximumFractionDigits:1})
@@ -107,39 +109,94 @@ const SPStudio = (() => {
       <p>종합 등급은 ‘${s.label}’입니다. 영상의 종합 반응을 비교하는 숏파 자체 기준이에요. 후속편 추천과 별개이며 상승세가 꺾여도 누적 성과가 높을 수 있어요.</p>
       <p>각 항목의 만점 기준은 시간당 조회수 1천 회, 구독자 수의 10배, 비슷한 게시 시점의 채널 평균 3배, 참여율 5%예요. 지속성은 최근 시간당 10회 이상이면서 두 구간 연속 상승하면 8점, 두 번 모두 10% 이상 상승하면 15점이에요.</p></details>`
   }
+  function excludeLinks(clear=false){
+    if(!auth||tab!==2)return
+    if(clear){excluded.clear();excludeNote=''}
+    else{
+      const ids=$('st-exclude').value.slice(0,100000).split(/[\s,"<>]+/).map(urlReport.idFrom).filter(Boolean)
+      for(const id of ids)excluded.add(id)
+      excludeNote=ids.length?'':'유효한 유튜브 영상 주소가 없어요.'
+    }
+    take=10;render()
+  }
   function shopping(entries){
-    const sections=['연예인템','생활용품','뷰티','주방','전자제품','패션','식품','추천·쇼핑']
-    const stats=new Map(),items=[]
-    for(const x of entries){
-      if(!x.shop)continue
-      const {category:cat,matched:item}=x.shop
+    const sections=['연예인템','관심 쇼핑채널','생활용품','뷰티','주방','전자제품','패션','식품','추천·쇼핑']
+    const stats=new Map(),items=[],sources=new Set(),byId=new Map(entries.map(x=>[x.a.id,x]))
+    const now=serverNow()*1000
+    const newer=a=>{const age=now-Date.parse(a.pub);return age>=0&&age<=14*864e5}
+    // Only the collected catalog can establish the source, never a member's search term.
+    for(const a of data)if(a.k==='관심 쇼핑채널')sources.add(a.id)
+    const pending=new Map()
+    for(const rows of [data,liveRows])for(const a of rows){
+      if(byId.has(a.id)||!/^[\w-]{11}$/.test(a.id)||!Number.isSafeInteger(a.v)||a.v<0||
+         !['','unknown'].includes(a.kind)||['regular','live'].includes(model.video_formats?.[a.id]?.[1])||
+         !(a.d>0&&a.d<=180)||!newer(a))continue
+      if(!pending.has(a.id)||pending.get(a.id).last<a.last)pending.set(a.id,a)
+    }
+    for(const a of pending.values())byId.set(a.id,{a,shop:SPRelated.shopping(a),growth:{}})
+    let hidden=0
+    for(const x of byId.values()){
+      const tracked=sources.has(x.a.id),confirmed=isShort(x.a)
+      if(!x.shop&&(!tracked||!newer(x.a)))continue
+      const {category:cat,matched:item}=x.shop||{}
       const kitchen=/에어프라이어|프라이팬|후라이팬|냄비|텀블러|찜기|밀폐용기|식기세척기|커피머신|믹서기|전자레인지|주방세제|수세미/
       const group=cat==='생활'?(kitchen.test(item)?'주방':'생활용품'):cat==='디지털'?'전자제품':cat
-      const celeb=/연예인|아이돌|여배우|배우|셀럽|가수/.test(x.a.t)
-      const row={...x,item,group,celeb}
-      const cid=observedChannel(x.a)
-      if(!stats.has(item))stats.set(item,{ids:new Set(),videos:0})
-      const s=stats.get(item)
-      s.videos++
-      if(/^UC[\w-]{22}$/.test(cid))s.ids.add(cid)
-      if(matches(x)&&(!category||(category==='연예인템'?celeb:category===group)))items.push(row)
+      if(confirmed&&item){
+        const cid=observedChannel(x.a)
+        if(!stats.has(item))stats.set(item,{ids:new Set(),videos:0})
+        const s=stats.get(item)
+        s.videos++
+        if(/^UC[\w-]{22}$/.test(cid))s.ids.add(cid)
+      }
+      const ranked=confirmed&&!!item&&x.growth.day?.delta>0
+      if(!ranked&&!newer(x.a))continue
+      const people=SPRelated.peopleFor(x.a)
+      const celeb=people.length>0||/연예인|아이돌|여배우|배우(?!는|다|기|고|며|자|면|러)|셀럽|가수(?!분해)/.test(x.a.t)
+      if(category&&!(category==='연예인템'?celeb&&item:category==='관심 쇼핑채널'?tracked:category===group))continue
+      if(!matches(x)&&!clean(people.join(' ')).includes(clean(term)))continue
+      if(excluded.has(x.a.id)){hidden++;continue}
+      items.push({...x,item,group,celeb,people,tracked,confirmed,ranked})
     }
-    const ranked=items.filter(x=>x.growth.day?.delta>0).sort((a,b)=>b.growth.day.delta-a.growth.day.delta||b.a.v-a.a.v).slice(0,100)
+    const ranked=items.filter(x=>x.ranked).sort((a,b)=>b.growth.day.delta-a.growth.day.delta||b.a.v-a.a.v).slice(0,100)
+    const watching=items.filter(x=>!x.ranked).sort(recent)
+    const showRank=shelf?shelf==='rank':!watching.length&&!!ranked.length
+    const labels=x=>[x.item?x.group+' · '+x.item:'상품 확인 필요',x.people.length?x.people.join(' · '):x.celeb?'연예인 언급':'',x.tracked?'관심 쇼핑채널':''].filter(Boolean).join(' · ')
+    const head=`<section class="st-panel"><div class="st-line"><h2>쇼핑 소재 찾기</h2><small>원본에서 출연자 발화와 상품을 확인하세요.</small></div>
+      ${filters(sections)}
+      <details class="st-why" ${excludeNote?'open':''}><summary>이미 사용한 영상 제외${excluded.size?' · 주소 '+excluded.size+'개 중 현재 결과 '+hidden+'편 제외':''}</summary>
+        <p>두 채널의 영상 주소를 함께 붙여 넣으세요. 이 화면에서만 영상 ID를 대조하며, 초기화하거나 다른 메뉴로 이동하면 지워집니다.</p>
+        <div class="st-controls"><textarea id="st-exclude" aria-label="사용한 유튜브 영상 주소" maxlength="100000" rows="3" style="width:100%;padding:10px;border:1px solid #ccc8df;border-radius:10px" placeholder="유튜브 영상 URL을 한 줄에 하나씩 입력하세요"></textarea></div>
+        <div class="st-controls"><button class="mini" onclick="SPStudio.excludeLinks()">목록에 추가</button><button class="mini" onclick="SPStudio.excludeLinks(true)">제외 해제</button><span role="status">${excludeNote}</span></div>
+      </details>
+      <div class="st-controls" role="group" aria-label="쇼핑 소재 보기">
+        <button class="st-chip" aria-pressed="${!showRank}" onclick="SPStudio.shelf('watch')">관찰 중 · ${watching.length}편</button>
+        <button class="st-chip" aria-pressed="${showRank}" onclick="SPStudio.shelf('rank')">24시간 상승 TOP 100 · ${ranked.length}편</button>
+      </div>`
+    if(!showRank)return head+`<div class="st-line"><b>최근 14일 신작</b><small>최신 게시순 · 한국 시간</small></div>
+      <p>제목에 상품 단서가 있거나 관심 쇼핑채널에서 찾은 영상이에요. 상승 순위에 오른 영상은 여기서 빠집니다.</p>
+      ${watching.length?watching.slice(0,take).map(x=>{
+        const {a}=x
+        const status=!x.confirmed?'쇼츠 형식 확인 중':!x.item?'상품 미확인':x.growth.day?'증가 없음':'하루 비교 대기'
+        const stamp=esc(a.last.slice(5,16).replace('-','.'))
+        return `<div class="st-row"><button type="button" onclick="analyze(${a.i})"><strong>${title(a)}</strong>
+          <small>${esc(a.c)} · ${dateMark(a.pub)} 게시 · ${esc(labels(x))}</small></button>
+          <div><b>${num(a.v)}회</b><small>${stamp} 관측 · ${status}</small></div>
+          <a class="mini" href="${esc(link(a))}" target="_blank" rel="noopener">원본 ↗</a>
+          <button class="mini" onclick="analyze(${a.i})">분석</button></div>`
+      }).join(''):empty('조건에 맞는 신작이 없어요. 검색 조건이나 24시간 상승 목록을 확인해 보세요.')}${more(watching.length)}</section>`
     const leader=ranked[0], counts=new Map()
     for(const x of ranked)counts.set(x.item,(counts.get(x.item)||0)+1)
     const hot=[...counts.entries()].sort((a,b)=>b[1]-a[1])[0]
     const setup=leader?`<div class="st-highlight"><div><small>1위 소재로 만드는 촬영 예시</small><h2>${esc(leader.item)} · ${leader.a.d}초 영상</h2>
       <p>첫 3초에 “${esc(leader.item)}, 쓸 때와 안 쓸 때 얼마나 다를까요?”를 던지고 같은 조건에서 비교한 뒤 차이가 보이는 장면으로 마무리해 보세요.</p></div>
       <button class="act" onclick="SPStudio.draft(${leader.a.i})">30초 기획서</button></div>`:''
-    return `<section class="st-panel"><div class="st-line"><h2>쇼핑 쇼츠 TOP 100</h2><small>24시간 증가량순 · ${ranked.length}편</small></div>
-      <p>제목에서 찾은 상품 후보예요. 상품 태그, 판매 실적, 실제 사용 여부는 확인하지 않아요.</p>
-      ${filters(sections)}
+    return head+`<div class="st-line"><h2>쇼핑 쇼츠 TOP 100</h2><small>24시간 증가량순 · ${ranked.length}편</small></div>
       ${setup}
-      <div class="st-line"><b>${hot?`자주 등장한 소재 · ${esc(hot[0])} ${hot[1]}편`:'집계한 소재 없음'}</b><small>후보 ${items.length}편 중 하루 비교 가능 ${items.filter(x=>x.growth.day).length}편</small></div>
-      <details class="st-why"><summary>경쟁 채널 수는 어떻게 읽나요?</summary>전체 수집 쇼츠에서 같은 상품 표현을 쓴 채널 ID를 한 번씩만 세었어요. 필터와 무관하며 실제 시장 경쟁률과 다를 수 있어요. ‘연예인템’은 제목에 연예인이나 배우 등의 단어가 있는 후보예요. 순위에는 22~26시간 동안 조회수가 증가한 쇼츠만 포함해요.</details>
+      <div class="st-line"><b>${hot?`자주 등장한 소재 · ${esc(hot[0])} ${hot[1]}편`:'집계한 소재 없음'}</b></div>
+      <details class="st-why"><summary>어떻게 순위를 매기나요?</summary>최근 6시간 안에 관측한 쇼츠 중 22~26시간 전보다 조회수가 증가한 영상만 비교해요. 연예인템은 제목에서 이름이나 직업과 상품 단서를 함께 찾은 후보예요. 같은 소재의 채널 수는 전체 수집 쇼츠에서 확인한 채널 ID 기준이에요.</details>
       ${ranked.length?ranked.slice(0,take).map((x,i)=>{
         const s=stats.get(x.item)
-        return line(x,esc(x.group+' · '+x.item)+(x.celeb?' · 연예인템':'')+' · 같은 소재 '+s.videos+'편 / '+(s.ids.size?s.ids.size+'개 채널 확인':'채널 미확인'),
+        return line(x,esc(labels(x))+' · 같은 소재 '+s.videos+'편 / '+(s.ids.size?s.ids.size+'개 채널 확인':'채널 미확인'),
           `<b>${i+1}위 · ${plus(x.growth.day.delta)}</b><small>${dec(x.growth.day.hours)}시간 동안</small>`)
       }).join(''):empty('이 조건에 맞는 하루 상승 기록이 없어요. 다른 소재를 골라 보세요.')}${more(ranked.length)}</section>`
   }
@@ -257,6 +314,7 @@ const SPStudio = (() => {
       if(tokens.length)send('read_news',{tokens})
     },
     find(){term=$('st-find').value.trim().slice(0,60);take=10;render()},
+    excludeLinks,shelf(value){shelf=value;take=10;render()},
     filter(el){category=el.dataset.topic;take=10;render()},
     bindKnown(i){
       const a=all[i], cid=a&&observedChannel(a)

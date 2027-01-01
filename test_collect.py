@@ -1,5 +1,6 @@
 import csv
 import json
+import os
 import unittest
 import tempfile
 from pathlib import Path
@@ -27,6 +28,7 @@ def api(key, endpoint, **p):
 
 class Collector(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, SHORTPA_SHOP_SOURCES=""))
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.path = Path(d.name) / "history.csv"
@@ -43,6 +45,122 @@ class Collector(unittest.TestCase):
 
     def collect(self):
         return collect.collect_shorts(self.path, NOW, "test")
+
+    @patch("collect._fetch", side_effect=api)
+    def test_sources_opt_in_fail_closed(self, fetch):
+        pair = ["테스트", "00000000000"]
+        for raw in ("", "bad", "{}", "[1]", '[["","00000000000"]]', '[["테스트","bad"]]',
+                    json.dumps([pair, pair]), json.dumps([["가", f"{i:011}"] for i in range(31)])):
+            os.environ["SHORTPA_SHOP_SOURCES"] = raw
+            self.assertEqual(collect._shop_sources(), {})
+        self.assertEqual(self.collect(), 2)
+        self.assertEqual([c.args[1] for c in fetch.call_args_list], ["search", "search", "videos", "channels"])
+
+    def test_rotate_by_completed_rounds_and_bound_requests(self):
+        pairs = [[f"샘플 {i}", f"{i:011}"] for i in range(30)]
+        os.environ["SHORTPA_SHOP_SOURCES"] = json.dumps(pairs)
+        scanned = []
+
+        def rotate(key, endpoint, **p):
+            if endpoint == "videos" and p["part"] == "snippet,status":
+                return [{"id": vid, "snippet": {"channelId": "UC"+vid*2, "channelTitle": f"샘플{int(vid)}"},
+                         "status": {"privacyStatus": "public"}} for vid in reversed(p["id"].split(","))]
+            if endpoint == "channels" and p["part"] == "contentDetails":
+                return [{"id": c, "contentDetails": {"relatedPlaylists": {"uploads": "UU"+c[2:]}}}
+                        for c in p["id"].split(",")]
+            if endpoint == "playlistItems":
+                self.assertEqual(p["maxResults"], 5)
+                scanned.append(p["playlistId"])
+                return []
+            return api(key, endpoint, **p)
+
+        with patch("collect._fetch", side_effect=rotate):
+            for n in range(10):
+                now = NOW.replace(day=21+n//2, hour=(n%2)*12)
+                collect.collect_shorts(self.path, now, "test")
+                self.assertEqual(len(scanned), 3*(n+1))
+        self.assertEqual(set(scanned), {"UU"+vid*2 for _, vid in pairs})
+
+    def test_public_shorts_from_verified_owners_only(self):
+        os.environ["SHORTPA_SHOP_SOURCES"] = json.dumps([["확인", "seedclip001"], ["불일치", "seedclip002"]])
+        cid = "UC" + "1"*22
+
+        def feed(key, endpoint, **p):
+            if endpoint == "videos" and p["part"] == "snippet,status":
+                return [{"id": vid, "snippet": {"channelId": owner, "channelTitle": "확인"},
+                         "status": {"privacyStatus": "public"}}
+                        for vid, owner in [("seedclip001", cid), ("seedclip002", "UC"+"2"*22)]]
+            if endpoint == "channels" and p["part"] == "contentDetails":
+                self.assertEqual(p["id"], cid)
+                return [{"id": cid, "contentDetails": {"relatedPlaylists": {"uploads": "UU"+"1"*22}}}]
+            if endpoint == "playlistItems":
+                return [{"contentDetails": {"videoId": v}} for v in
+                        ("newclip1234", "wrongCID123", "private1234", "regular1234", "outdate1234")]
+            results = api(key, endpoint, **p)
+            if endpoint == "videos":
+                for item in results:
+                    vid = item["id"]
+                    item["status"] = {"privacyStatus": "private" if vid == "private1234" else "public"}
+                    item["player"] = {"embedWidth": 400, "embedHeight": 300 if vid == "regular1234" else 720}
+                    if vid not in ("wrongCID123", "testclip123"):
+                        item["snippet"]["channelId"] = cid
+                    if vid == "outdate1234":
+                        item["snippet"]["publishedAt"] = "2026-11-19T01:02:03Z"
+            return results
+
+        with patch("collect._fetch", side_effect=feed):
+            self.assertEqual(self.collect(), 2)
+        self.assertEqual([r[1:3] for r in self.rows()[2:]],
+                         [[collect.SHOP_TAG, "newclip1234"], ["키워드", "testclip123"]])
+
+    def test_seed_outage_preserves_regular_collection(self):
+        os.environ["SHORTPA_SHOP_SOURCES"] = '[["테스트", "seedclip001"]]'
+
+        def unavailable(key, endpoint, **p):
+            if p["part"] == "snippet,status":
+                raise ValueError("quota")
+            return api(key, endpoint, **p)
+        with patch("collect._fetch", side_effect=unavailable):
+            self.assertEqual(self.collect(), 2)
+        self.assertNotIn(collect.SHOP_TAG, [r[1] for r in self.rows()])
+
+    def test_playlist_finds_new_short_despite_partial_outage(self):
+        os.environ["SHORTPA_SHOP_SOURCES"] = '[["가", "seedclip001"], ["나", "seedclip002"]]'
+        first, second = "UC"+"1"*22, "UC"+"2"*22
+
+        def feed(key, endpoint, **p):
+            if endpoint == "search":
+                raise ValueError("quota")
+            if endpoint == "videos" and p["part"] == "snippet,status":
+                return [{"id": vid, "snippet": {"channelId": owner, "channelTitle": name},
+                         "status": {"privacyStatus": "public"}}
+                        for vid, owner, name in [("seedclip001", first, "가"), ("seedclip002", second, "나")]]
+            if endpoint == "channels" and p["part"] == "contentDetails":
+                return [{"id": c, "contentDetails": {"relatedPlaylists": {"uploads": "UU"+c[2:]}}}
+                        for c in (first, second)]
+            if endpoint == "playlistItems":
+                if p["playlistId"].endswith("1"):
+                    raise ValueError("missing")
+                return [{"contentDetails": {"videoId": "upload00001"}}] * 2
+            results = api(key, endpoint, **p)
+            if endpoint == "videos":
+                for item in results:
+                    if item["id"] == "upload00001":
+                        item["snippet"].update(channelId=second, channelTitle="나")
+                        item["player"] = {"embedWidth": 400, "embedHeight": 720}
+                        item["status"] = {"privacyStatus": "public"}
+            return results
+
+        with patch("collect._fetch", side_effect=feed):
+            self.assertEqual(self.collect(), 2)
+        self.assertEqual(collect.history(self.path)["upload00001"][1], collect.SHOP_TAG)
+
+    def test_due_shopping_slots_preserve_stable_core(self):
+        rows = {i: ("", collect.SHOP_TAG if i < 8 else "", i) for i in range(40)}
+        watch = collect._watchlist(rows, set(range(28)), set(rows))
+        self.assertEqual(len(watch), 20)
+        self.assertTrue(set(range(28, 40)).issubset(watch))
+        self.assertEqual(len(set(watch) & set(range(8))), 4)
 
     @patch("collect._fetch", side_effect=api)
     def test_migrate(self, fetch):

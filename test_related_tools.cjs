@@ -8,6 +8,23 @@ const tools=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'related_tool
 const cid='UC'+'x'.repeat(22)
 const sample=(i,t,v=1000,k='',channelId=cid)=>({id:String(i).padStart(11,'a'),t,v,k,channelId,last:'2026-12-30 10:00:00'})
 
+test('Shopping evidence skips excluded items and unrelated phrases',()=>{
+  const item=t=>tools.shopping({t})?.matched
+  assert.equal(item('립밤 대신 바르는 크림!'),'크림')
+  assert.equal(item('패딩 말고 겨울 옷'),'겨울옷')
+  assert.equal(item('립밤이 아니라 립스틱'),'립스틱')
+  assert.equal(item('청소 용품 신상'),'청소용품')
+  assert.equal(item('크림빵 먹방 막바지 팩트 체크'),undefined)
+  assert.equal(item('가방 대신 고민만'),undefined)
+  assert.equal(item('가방에서 꺼낸 핸드크림'),'핸드크림')
+})
+test('People are literal title clues only, including aliases and compact hashtags',()=>{
+  const names=t=>Array.from(tools.peopleFor({t,k:'송혜교',c:'김숙'}))
+  assert.deepEqual(names('#에스파카리나립밤 #KARINA 강주은과 이현이'),['카리나','강주은','이현이'])
+  assert.deepEqual(names('코스피 지수와 경상 수지'),[])
+  assert.deepEqual(names('https://example.org/김숙 가방'),[])
+})
+
 test('Shopping labels are title evidence only, with no fabricated tag or price',()=>{
   assert.equal(tools.shopping(sample(1,'아이돌 하루',100,'카리나 립밤 추천템')),null)
   assert.equal(tools.shopping(sample(1,'모자이크 하나로 반지의 제왕 따라하기')),null)

@@ -12,11 +12,17 @@ const SPRelated = (() => {
   ]
   const tagHints = ['추천템','꿀템','살림템','찐템','애정템','애착템','최애템','쇼핑템','뷰티템','인생템','쇼핑리스트','내돈내산','공동구매','구매후기','왓츠인마이백','구매링크','다이소추천','올리브영추천','쿠팡추천','올영세일','올영추천']
   const products = new Map(labels.flatMap(([category, names]) => names.split(' ').map(name => [name, category])))
+  for(const [category, words] of [
+    ['뷰티','세럼 립크림 크림 립오일 미스트 헤어에센스'],
+    ['생활','먼지털이 청소용품 청소포 돌돌이'],
+    ['패션','겨울옷 후리스 플리스 이브닝백 바지 핸드백'],
+  ])for(const word of words.split(' '))products.set(word,category)
   const byLength = arr => Array.from(arr).sort((a,b) => b.length-a.length)
   const productRE = new RegExp(byLength(products.keys()).join('|'), 'gu')
   const aliases = new Map(Object.entries({후라이팬:'프라이팬',자켓:'재킷',립틴트:'틴트',스팀다리미:'다리미',데일리백:'가방',karina:'카리나',jangwonyoung:'장원영',anyujin:'안유진'}))
   const people = '김숙 김남일 안정환 손태영 황보라 공효진 강주은 엄지원 전혜빈 엄정화 오연수 장윤정 김완선 수지 한혜연 조서형 정국 최유라 장원영 안유진 카리나 윈터 지젤 닝닝 에이티즈 백지영 지수 차예련 주상욱 최은경 최화정 이서진 고현정 김희애 이사배 안은진 정소민 김지원 이효리 송혜교 제니 아이유 유재석 채정안 송은이 이시안 설현 한소희 박보영 태연 이영자 유인나'.split(' ')
-  const peopleRE = new RegExp('(?<![가-힣a-z])(' + people.join('|') + '|karina|jangwonyoung|anyujin)(?=님|씨|이|가|을|를|도|의|한테|에게|은|는|와|과|처럼|[ㄱ-ㅎ]|[^가-힣a-z]|$)', 'gu')
+  people.push(...'김나영 이영애 전지현 윤미라 이현이 주우재 김새롬 조혜련 서인영 빽가 홍혜걸 장영란 한혜진 차승원 이시영 박나래 이국주 신봉선 이지혜 신세경 덱스 장도연 성시경'.split(' '))
+  const peopleRE = new RegExp('(?<![가-힣a-z])(?:에스파|아이브|블랙핑크|방탄소년단)?(' + people.join('|') + '|karina|jangwonyoung|anyujin)(?=님|씨|이|가|을|를|도|의|한테|에게|은|는|와|과|처럼|추천|애용|최애|찐템|템|[ㄱ-ㅎ]|[^가-힣a-z]|$|'+productRE.source+')', 'gu')
   const stop = new Set(('short shorts youtubeshorts ytshorts youtube reel reels tiktok viral video videos trending trend daily fyp fypシ kpop idol korea korean funny comedy asmr edit meme shortsfeed vlog 쇼츠 숏츠 숏폼 릴스 유튜브 유튜브쇼츠 추천 추천템 꿀템 살림템 찐템 추천영상 알고리즘 알고리즘떠라 인기 급상승 대박 이슈 아이돌 연예인 연예인템 연예인추천템 일상 브이로그 광고 유료광고 광고아님 내돈내산 정보 꿀팁 리뷰 쇼핑 쇼핑쇼츠 뷰티 메이크업 화장품 다이소 올리브영 쿠팡 올영 요즘 진짜 이런 의외로 이게 보이면 이거 이것 이것도 하나 역대급 역대급으로').split(' '))
   // These words can describe a search group, but by themselves prove no shared subject.
   const topicWords = new Set(['올리브영','다이소','올영','쿠팡','쇼핑','뷰티','연예인템','연예인추천템','메이크업','화장품'])
@@ -26,8 +32,17 @@ const SPRelated = (() => {
   function merchandise(text) {
     // Split compounds with spaces in product names, not arbitrary syllables across a title.
     text = text.replace(/(스팀|목주름|수분|보조|멀티|핸드|헤어|립)\s+(다리미|크림|배터리|어댑터|미스트|오일|밤)/gu, '$1$2')
-      .replace(/모자이크|모자라|반지의\s*제왕|구두점|마우스피스/gu, ' ')
-    return text.match(productRE) || []
+      .replace(/(겨울|청소|헤어|먼지)\s+(옷|용품|에센스|털이)/gu,'$1$2')
+      .replace(/모자이크|모자라|반지의\s*제왕|구두점|마우스피스|팩트\s*체크|막바지|미스터리|미스트롯/gu, ' ')
+    const items=[]
+    for(const {index,0:word} of text.matchAll(productRE)){
+      // A contrast such as "립밤 대신" is not the product being recommended.
+      if(/^\s*(?:을|를|이|가)?\s*(?:대신|말고|아닌|아니라)/u.test(text.slice(index+word.length)))continue
+      if(/^(?:가방|파우치|핸드백|백팩)$/.test(word)&&/^\s*(?:안에|속|에서)/.test(text.slice(index+word.length)))continue
+      if(word==='크림'&&(!/바르|발라|피부|보습|뷰티|화장|얼굴|입술|립밤/u.test(text)||/생크림|크림빵|크림치즈|크림소스/u.test(text)))continue
+      items.push(word)
+    }
+    return items
   }
   function shopping(a) {
     const text=title(a), [matched] = merchandise(text)
@@ -45,17 +60,22 @@ const SPRelated = (() => {
     if (/^\S+(?:버린|화된|해주는|하는|하면|였던)$/u.test(word)) return ''
     return stop.has(key(word)) && !topicWords.has(word) ? '' : word
   }
+  function names(text){
+    const result=new Set()
+    for(const [,name] of text.matchAll(peopleRE)){
+      if(name==='지수'&&/코스피|주식|나스닥|지수함수|혈당|경제지표|소비자물가|코스닥/.test(text))continue
+      if(name==='수지'&&/(무역|경상|인조|합성)\s*수지/.test(text))continue
+      result.add(aliases.get(name)||name)
+    }
+    return [...result]
+  }
   function concepts(text) {
     const terms=new Map()
     function put(term, weight) {
       const label=aliases.get(term) || term
       if (label && !stop.has(label)) terms.set(label,Math.max(terms.get(label)||0, weight))
     }
-    for (const m of text.matchAll(peopleRE)) {
-      if (m[1]==='지수' && /코스피|주식|나스닥|지수함수|혈당지수|경제지표/.test(text)) continue
-      if (m[1]==='수지' && /무역|경상수지|인조수지/.test(text)) continue
-      put(m[1],4)
-    }
+    for (const name of names(text)) put(name,4)
     for (const word of merchandise(text)) put(word,6)
     for (const tag of tags(text).slice(0,16)) {
       if (tag.length<3 || /^\d+$/.test(tag) || /(?:추천템|꿀템|쇼츠|shorts?|리뷰|추천|일상|명언|꿀팁)$/u.test(tag)) continue
@@ -139,5 +159,5 @@ const SPRelated = (() => {
     }
     return {near,keywords}
   }
-  return {shopping,create}
+  return {shopping,create,peopleFor:a=>names(title(a))}
 })();

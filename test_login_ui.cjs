@@ -18,7 +18,7 @@ function fixture(){
   wnd.parent=wnd
   const ctx={console,window:wnd,parent:wnd,location:{origin:'https://example.test'},
     document:{getElementById:el,body:el('body'),addEventListener(){},createElement(){return {}}},
-    atob,Blob,Response,DecompressionStream,setInterval(){},
+    atob,Blob,Response,DecompressionStream,URL,setInterval(){},
     setTimeout(cb,ms){timers.set(ms,cb);return ms},clearTimeout(id){timers.delete(id)}}
   const run=s=>vm.runInNewContext(s,ctx)
   run(source)
@@ -112,4 +112,57 @@ test('incorrect administrator credentials are explained inside the dialog',()=>{
   assert.equal(f.el('pw').value,'')
   assert.match(f.el('problem').textContent,/다시 확인/)
   assert.equal(f.submit.disabled,false)
+})
+
+function shopFixture(){
+  const f=fixture(),last='2027-01-01 10:00:00',before='2026-12-31 10:00:00'
+  const row=(n,t,tag='관심 쇼핑채널',pub='2026-12-30T00:00:00Z',d=35)=>
+    [String(n).padStart(11,'a'),t,'채널',900,d,last,last,900,tag,700,pub,20,10,'KR','UC'+'X'.repeat(22)]
+  const rows=[row(0,'가방 신작'),row(1,'세럼 테스트'),row(2,'일반 가방'),row(3,'라이브 가방'),
+    row(4,'카리나의 립밤 <태그>',''),row(5,'상승한 간식'),row(6,'소재 검토용'),
+    row(7,'오래된 가방','','2026-12-10T00:00:00Z'),row(8,'예정 가방','','2027-01-02T00:00:00Z'),
+    row(9,'긴 가방','','2026-12-30T00:00:00Z',181),row(10,'증가 없는 간식')]
+  const video_formats={}
+  for(const [i,kind] of ['short','unknown','regular','live','','short','short','short','short','','short'].entries()){
+    if(kind)video_formats[rows[i][0]]=[kind==='live'?0:35,kind]
+  }
+  const live=[row(0,'가방 새 관측','검색'),row(11,'상품 없는 제목')]
+  live[0][5]='2027-01-01 10:01:00'
+  const growth24={[rows[5][0]]:[100,before,last],[rows[10][0]]:[0,before,last]}
+  f.deliver({...f.guest,nonce:'member',active:true,user:{name:'qa_user',active:true,state:'approved'},
+    server_time:Date.parse('2027-01-01T01:02:00Z')/1000,rows,video_formats,growth24,live,latest:last,count:rows.length})
+  f.run('SPStudio.open(2)')
+  return f
+}
+test('Member watch list separates provisional formats, unique channels and measured gains',()=>{
+  const f=shopFixture(),html=f.run('SPStudio.view()')
+  assert.match(html,/관찰 중 · 5편/)
+  assert.match(html,/24시간 상승 TOP 100 · 1편/)
+  assert.match(html,/가방 새 관측/)
+  assert.match(html,/소재 검토용/)
+  assert.match(html,/상품 확인 필요/)
+  assert.match(html,/증가 없음/)
+  assert.equal(html.match(/쇼츠 형식 확인 중/g).length,2)
+  assert.match(html,/&lt;태그&gt;/)
+  assert.doesNotMatch(html,/상승한 간식|일반 가방|라이브 가방|오래된 가방|예정 가방|긴 가방|가방 신작|상품 없는 제목|<태그>/)
+  const rank=f.run("SPStudio.shelf('rank');SPStudio.view()")
+  assert.match(rank,/상승한 간식/)
+  assert.match(rank,/1위 · \+100회/)
+  assert.doesNotMatch(rank,/가방 새 관측|형식 확인 중|증가 없는 간식/)
+  f.run("SPStudio.shelf('watch');SPStudio.filter({dataset:{topic:'연예인템'}})")
+  assert.match(f.run('SPStudio.view()'),/관찰 중 · 1편/)
+  f.run("SPStudio.filter({dataset:{topic:'관심 쇼핑채널'}})")
+  assert.match(f.run('SPStudio.view()'),/관찰 중 · 4편/)
+})
+test('Reference links are de-duplicated only in this view, never posted or carried over',()=>{
+  const f=shopFixture(),count=f.sent.length
+  f.el('st-exclude').value='https://youtu.be/aaaaaaaaaa0?si=test\nhttps://www.youtube.com/watch?v=aaaaaaaaaa0\nhttps://youtube.com/shorts/aaaaaaaaaa5\nhttps://example.org/aaaaaaaaaa1'
+  const html=f.run('SPStudio.excludeLinks();SPStudio.view()')
+  assert.match(html,/주소 2개 중 현재 결과 2편 제외/)
+  assert.doesNotMatch(html,/가방 새 관측|si=test/)
+  assert.match(html,/세럼 테스트/)
+  assert.match(html,/상승 TOP 100 · 0편/)
+  assert.equal(f.sent.length,count)
+  assert.match(f.run('SPStudio.open(2);SPStudio.view()'),/가방 새 관측/)
+  assert.doesNotMatch(f.run('auth=false;SPStudio.view()'),/가방 새 관측/)
 })
