@@ -7,7 +7,7 @@ const read=p=>fs.readFileSync(p,'utf8')
 const scripts=['discover.js','speed_core.js','related_tools.js','url_report.js','timing.js','signals.js','studio.js']
 const source=read('index.html').split('<script>')[1].split('</script>')[0]
   .replace('/* DISCOVER */',()=>scripts.map(read).join('\n;\n'))
-function fixture(){
+function fixture(storage){
   const els={},sent=[],timers=new Map(),submit={}
   const el=id=>els[id]??={value:'',innerHTML:'',classList:{remove(){}},showModal(){this.open=true},
     close(){this.open=false},querySelector(selector){if(selector==='button[type=submit]')return submit},
@@ -16,6 +16,10 @@ function fixture(){
     if(e.type==='streamlit:setComponentValue')sent.push(e.value)
   }}
   wnd.parent=wnd
+  wnd.navigator={onLine:true}
+  if(storage)wnd.sessionStorage={
+    setItem(k,v){storage.set(k,v)}, getItem(k){return storage.get(k)}, removeItem(k){storage.delete(k)}
+  }
   const ctx={console,window:wnd,parent:wnd,location:{origin:'https://example.test'},
     document:{getElementById:el,body:el('body'),addEventListener(){},createElement(){return {}}},
     atob,Blob,Response,DecompressionStream,URL,setInterval(){},
@@ -29,7 +33,9 @@ function fixture(){
   el('visitorId').value='qa_user'
   const password=el('visitorPw').value=randomUUID()
   const login=()=>run('enterShortpa()')
-  return {submit,el,sent,run,deliver,guest,password,login,tick:ms=>timers.get(ms)()}
+  return {submit,el,sent,run,deliver,guest,password,login,wnd,timers,tick(ms){
+    const cb=timers.get(ms);timers.delete(ms);cb()
+  }}
 }
 test('guest typing does not submit; duplicate submit is ignored, timeout allows an explicit retry',()=>{
   const f=fixture()
@@ -66,7 +72,7 @@ test('reset while signing in never silently loses a submission or replays it',()
   f.login()
   assert.equal(f.sent[1].nonce,'newSession')
 })
-test('ack requests the workspace once without credentials; plain fallback keeps the same session',async()=>{
+test('ack requests the workspace once without credentials; manual retry stays compressed',()=>{
   const f=fixture()
   f.login()
   const feedback={id:'first',op:'login',ok:true,message:'완료'}
@@ -78,10 +84,76 @@ test('ack requests the workspace once without credentials; plain fallback keeps 
   assert.equal(f.el('visitorPw').value,'')
   assert.match(f.el('guestStatus').textContent,/로그인되었습니다/)
   f.tick(20000);f.el('guestStatus').retry.onclick()
-  assert.equal(f.sent[2].plain,true)
+  assert.equal(f.sent[2].plain,false)
+  assert.equal(f.sent[2].light,true)
+  assert.ok(!f.timers.has(2000))
   assert.equal(f.sent[2].nonce,'ok')
   f.deliver({...f.guest,nonce:'ok',feedback})
   assert.match(f.el('main').innerHTML,/연결이 초기화/)
+})
+const ok={opening:true,nonce:'ready',feedback:{id:'first',op:'login',ok:true,message:'완료'}}
+test('slow server triggers exactly two bounded, lighter workspace requests with no password',()=>{
+  const f=fixture()
+  f.login();f.deliver(ok);f.tick(6000)
+  assert.match(f.el('guestStatus').textContent,/분석 자료/)
+  f.tick(20000);f.tick(2000);f.tick(30000);f.tick(5000);f.tick(30000)
+  assert.equal(f.sent.length,4)
+  assert.match(f.el('guestStatus').textContent,/2회/)
+  assert.equal(f.timers.size,0)
+  for(const e of f.sent.slice(2)){
+    assert.deepEqual(Object.keys(e).sort(),['attempt','light','nonce','op','plain'])
+    assert.equal(e.op,'workspace');assert.equal(e.nonce,'ready')
+    assert.ok(e.light&&!e.plain)
+  }
+})
+test('offline recovery, DB response and a successful retry cancel outstanding timers',()=>{
+  const f=fixture()
+  f.login();f.deliver(ok)
+  f.wnd.navigator.onLine=false;f.wnd.offline()
+  assert.match(f.el('guestStatus').textContent,/인터넷 연결/)
+  assert.equal(f.sent.length,2)
+  f.wnd.navigator.onLine=true;f.wnd.online()
+  assert.equal(f.sent.length,3)
+  f.deliver({workspaceError:'database',nonce:'ready'})
+  assert.match(f.el('guestStatus').textContent,/저장소/)
+  f.tick(2000)
+  f.deliver({...f.guest,nonce:'ready',user:{name:'qa_user',active:true,state:'approved'},active:true,light:true})
+  assert.equal(f.run('auth'),true)
+  assert.equal(f.run('pending'),'')
+  assert.ok(!f.timers.has(30000))
+  assert.match(f.el('flash').textContent,/다음 갱신/)
+})
+test('bad compressed response requests a plain recovery exactly once',async()=>{
+  const f=fixture()
+  f.login();f.deliver(ok)
+  f.deliver({nonce:'ready',packed:'!'})
+  await new Promise(r=>setImmediate(r))
+  assert.equal(f.sent.length,3)
+  assert.ok(f.sent[2].plain&&f.sent[2].light)
+  assert.doesNotMatch(JSON.stringify(f.sent[2]),/password/)
+})
+test('refresh restores a member using only a rotated ticket, logout and expiry remove it',()=>{
+  const storage=new Map(),ticket=randomUUID()
+  const first=fixture(storage)
+  first.login();first.deliver({...ok,ticket})
+  assert.deepEqual([...storage.values()],[ticket])
+  const f=fixture(storage)
+  assert.equal(f.sent.length,1)
+  assert.equal(f.sent[0].op,'resume')
+  assert.equal(f.sent[0].ticket,ticket)
+  assert.ok(!('password' in f.sent[0]))
+  const feedback={...ok.feedback,op:'resume'}
+  f.deliver({...ok,feedback,ticket:'new-ticket'})
+  f.deliver({...f.guest,nonce:'ready',feedback,user:{name:'qa_user',active:true,state:'approved'},active:true})
+  assert.deepEqual([...storage.values()],['new-ticket'])
+  f.run("send('logout')")
+  assert.equal(storage.size,0)
+  const expired=fixture(new Map([['shortpa.member.tab.v1',ticket]]))
+  expired.deliver({...expired.guest,nonce:'denied',feedback:{id:'first',op:'login',ok:false,message:'복구 시간이 지났어요.'}})
+  assert.equal(expired.run('tabTicket()'),undefined)
+  assert.equal(expired.sent.length,1)
+  assert.match(expired.el('main').innerHTML,/복구 시간이/)
+  assert.equal(expired.submit.disabled,false)
 })
 test('compact workspace opens after authentication and a delayed decode cannot undo logout',async()=>{
   const f=fixture()

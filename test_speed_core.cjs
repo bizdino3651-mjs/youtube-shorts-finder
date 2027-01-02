@@ -67,17 +67,105 @@ test('actual KST window, UTC age and sample mean exclude the video itself', () =
   assert.equal(v.trend,'하락')
 })
 
-test('delayed collections use actual hours and do not mix incompatible windows', () => {
+test('delayed collections normalize elapsed time across short and long intervals', () => {
   const v = run([[22,100],[14,8100],[6,24100],[0,30100]])
   assert.equal(v.vph,1000)
   assert.equal(v.peak,2000)
   assert.equal(v.trend,'하락')
   assert.equal(v.intervals.at(-1).wide,true)
-  assert.equal(run([[13,1],[0,500]]).vph,null)
+  assert.equal(run([[13,1],[0,500]]).vph,499/13)
   assert.equal(run([[12,0],[0,600]]).vph,50)
   assert.equal(run([[12,100],[6,90],[0,60]]).vph,null)
-  assert.equal(run([[9,100],[7,200],[5,500],[0,600]]).trend,'미표시')
-  assert.equal(run([[18,100],[8,2000],[4,10000],[0,10500]]).trend,'미표시')
+  for (const v of [
+    run([[9,100],[7,200],[5,500],[0,600]]),
+    run([[18,100],[8,2000],[4,10000],[0,10500]])
+  ]) {
+    assert.equal(v.trend,'하락')
+    assert.equal(v.recentCount,3)
+    assert.equal(v.provisional,false)
+    assert.match(v.status,/3구간 비교/)
+  }
+})
+
+test('Jan 2 reported 15h17m then 40m intervals support provisional timing at 10:39 KST', () => {
+  const first='2027-01-01 17:28:00', mid='2027-01-02 08:45:00', last='2027-01-02 09:25:00'
+  const server_time=Date.parse('2027-01-02T10:39:00+09:00')/1000
+  const pub='2026-12-29T09:25:00+09:00'
+  const group=peers.map(a=>({...a,first:last,last,pub,old:a.v}))
+  function compare(gain, others=group, changes={}) {
+    const a={...defaultRow,first,last,pub,old:120000-gain-9170,...changes}
+    const timeline={[id]:[[first,a.old],[mid,a.v-gain],[last,a.v]]}
+    return core.create({server_time,timeline},[a,...others])(a)
+  }
+  for (const [gain,trend,flag] of [
+    [800,'급상승','폭주정점-보류'],[400,'정점유지','미표시'],
+    [320,'둔화','투입적기'],[200,'하락','투입적기']
+  ]) {
+    const v=compare(gain)
+    assert.equal(v.recentCount,2)
+    assert.equal(v.provisional,true)
+    assert.match(v.status,/잠정 판정/)
+    assert.equal(v.intervals[0].hours,917/60)
+    assert.equal(v.intervals[0].vph,600)
+    assert.equal(v.intervalHours,40/60)
+    assert.equal(v.vph,gain*1.5)
+    assert.equal(v.trend,trend)
+    assert.equal(v.flag,flag)
+  }
+  assert.equal(compare(320,group.slice(0,2)).flag,'미표시')
+  assert.equal(compare(320,group,{pub:'2027-01-01T16:00:00+09:00'}).flag,'초기신작-관찰')
+  assert.equal(compare(0).flag,'미표시')
+})
+
+test('two measured half-hours stay distinct and provisional thresholds retain floors', () => {
+  const v=run([[1,100],[0.5,150],[0,250]])
+  assert.equal(v.recentCount,2)
+  assert.equal(v.vph,200)
+  assert.equal(v.trend,'급상승')
+  assert.equal(v.provisional,true)
+  assert.equal(speeds([100,125]).trend,'급상승')
+  assert.equal(speeds([100,124]).trend,'미표시')
+  assert.equal(speeds([0,29]).trend,'미표시')
+  assert.equal(speeds([0,30]).trend,'급상승')
+  assert.equal(speeds([100,85]).trend,'둔화')
+  assert.equal(speeds([100,65]).trend,'하락')
+  assert.equal(speeds([9,5]).trend,'미표시')
+  assert.equal(speeds([0,0]).trend,'미표시')
+})
+
+test('slower rates alone do not waive follow-up conditions and report the missing evidence', () => {
+  for (const [v,reason] of [
+    [speeds([100,80],{},peers.slice(0,2)),/3편 미만/],
+    [speeds([100,80],{v:99999}),/10만 회 미만/],
+    [speeds([100,80],{},peers.map(p=>({...p,v:50000}))),/3배 미만/],
+    [speeds([100,9]),/15~90%/],
+    [speeds([1000,400,300,260,210]),/직전 두 구간/],
+  ]) {
+    assert.equal(v.flag,'미표시')
+    assert.match(v.reason,reason)
+  }
+  assert.equal(speeds([100,10],{v:100000}).flag,'투입적기')
+  assert.equal(speeds([100,85],{},peers.map(p=>({...p,v:40000}))).flag,'투입적기')
+})
+
+test('only a fresh continuous comparison ending within the latest 24h gives a signal', () => {
+  const edge=run([[30,0],[6.5,2350],[6,2450]])
+  assert.equal(edge.vph,200)
+  assert.equal(edge.trend,'급상승')
+  assert.equal(edge.recentCount,2)
+  const over=run([[24+1/3600,0],[0.5,2350],[0,2450]])
+  assert.equal(over.recentCount,1)
+  assert.equal(over.vph,200)
+  assert.equal(over.trend,'미표시')
+  assert.equal(over.provisional,false)
+  assert.match(over.status,/2개/)
+  const stale=run([[12,0],[7,1000],[6+1/3600,2000]])
+  assert.equal(stale.provisional,false)
+  assert.equal(stale.vph,null)
+  assert.equal(stale.trend,'미표시')
+  const corrected=run([[16,0],[1,1000],[0.75,900],[0,1800]])
+  assert.equal(corrected.recentCount,1)
+  assert.equal(corrected.trend,'미표시')
 })
 
 test('single observation, missing totals, invalid timestamps and counter changes', () => {
@@ -111,11 +199,11 @@ test('catalog and live endpoints can overlap without future or foreign-channel d
 
 test('hour-normalized irregular readings, downsampling gaps, and a stale end', () => {
   const v = run([[8,100],[2,200],[1.5,450],[1,700],[1/3,710],[0,750]])
-  assert.equal(v.intervals.length,3)
-  assert.equal(v.intervals[0].vph,null)
+  assert.equal(v.intervals.length,4)
+  assert.equal(v.intervals[0].vph,100/6)
   assert.equal(v.intervals[1].vph,500)
   assert.equal(v.vph,50)
-  assert.equal(v.trend,'미표시')
+  assert.equal(v.trend,'하락')
   assert.equal(run([[1.5,100],[0,700]]).vph,400)
   assert.equal(run([[0.5,100],[0,700]]).vph,1200)
   const stale = run([[11,0],[10,1000],[9,4000],[8,5000]])
@@ -129,12 +217,13 @@ test('hour-normalized irregular readings, downsampling gaps, and a stale end', (
 test('corrections and gaps reset the peak; cached endpoints win duplicates', () => {
   for (const points of [
     [[4,0],[3,20000],[2,19000],[1,20000],[0,20500]],
-    [[10,0],[9,20000],[2,21000],[1,22000],[0,22500]]
+    [[30,0],[29,20000],[2,21000],[1,22000],[0,22500]]
   ]) {
     const v = run(points)
     assert.equal(v.peak,1000)
     assert.equal(v.vph,500)
-    assert.equal(v.trend,'미표시')
+    assert.equal(v.trend,'하락')
+    assert.equal(v.provisional,true)
     assert.equal(v.intervals[1].vph,null)
   }
   const correction = run([[1,100],[0.5,200],[0.4,190],[0,240]])

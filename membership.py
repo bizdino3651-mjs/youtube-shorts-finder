@@ -118,6 +118,16 @@ def _member(db, name):
     return _status(row, int(time.time()))
 
 
+def _member_with_trial(db, name):
+    user = _member(db, name)
+    trial = db.execute("SELECT created,expires FROM pass_grants WHERE name=? "
+                       "AND plan='week' AND previous_state IN ('new','catchup') "
+                       "ORDER BY id LIMIT 1", (name,)).fetchone()
+    if trial:
+        user.update(trial_start=trial["created"], trial_end=trial["expires"])
+    return user
+
+
 def _record_trial(db, name, now, expires, source):
     db.execute("INSERT INTO pass_grants(name,plan,created,previous_state,previous_plan,"
                "previous_expires,expires) VALUES(?, 'week', ?, ?, '', 0, ?)",
@@ -216,6 +226,15 @@ class Store:
     def member_status(self, name):
         """Only for an authenticated member viewing their own account."""
         name = _name(name)
+        # Ordinary workspace loads can read a consistent snapshot while another
+        # connection writes. Only a first visit after migration may need a grant.
+        with self._db() as db:
+            due = db.execute("SELECT 1 FROM members WHERE name=? AND trial_due=1 AND "
+                             + _NEVER_GRANTED, (name,)).fetchone()
+            if not due:
+                return _member_with_trial(db, name)
+        # Release the read transaction before acquiring the write lock. Recheck
+        # eligibility in the UPDATE in case another visit or grant won the race.
         with self._db(True) as db:
             now = int(time.time())
             expires = _grant_expiry(now, "week")
@@ -224,13 +243,7 @@ class Store:
                                 (expires, name)).rowcount
             if issued:
                 _record_trial(db, name, now, expires, "catchup")
-            user = _member(db, name)
-            trial = db.execute("SELECT created,expires FROM pass_grants WHERE name=? "
-                               "AND plan='week' AND previous_state IN ('new','catchup') "
-                               "ORDER BY id LIMIT 1", (name,)).fetchone()
-            if trial:
-                user.update(trial_start=trial["created"], trial_end=trial["expires"])
-            return user
+            return _member_with_trial(db, name)
 
     def users(self, *, preview=False):
         with self._db() as db:

@@ -5,6 +5,7 @@ import hashlib
 import importlib
 import json
 import os
+import secrets
 import sqlite3
 import sys
 import tempfile
@@ -20,7 +21,7 @@ import streamlit.components.v1 as components
 ROOT = Path(__file__).resolve().parent
 CSV = ROOT / "shorts_history.csv"
 PROFILES = ROOT / "channel_stats.json"
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 st.set_page_config(page_title="숏파 · Shorts Finder", page_icon="🔥", layout="wide", initial_sidebar_state="collapsed")
 
@@ -62,7 +63,7 @@ from report_data import apply_report
 from watch_feed import WatchFeed
 from membership import PRICE, Store
 from search_store import SearchStore, refresh_popular
-from service import Service
+from service import Service, TabTickets
 
 st.markdown("""
 <style>
@@ -182,18 +183,43 @@ def transport(model, compact):
     if not compact or not model["active"] or len(model["rows"]) < 500:
         return model
     raw = json.dumps(model, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return {"nonce": model["nonce"], "packed": base64.b64encode(gzip.compress(raw, compresslevel=1)).decode("ascii")}
+    return {"nonce": model["nonce"], "packed": base64.b64encode(gzip.compress(raw, compresslevel=5)).decode("ascii")}
+
+
+@st.cache_resource(max_entries=1, show_spinner=False)
+def tab_tickets(schema_version):
+    return TabTickets()
 
 
 def handle_auth(event):
-    if not isinstance(event, dict) or event.get("op") not in ("login", "register", "owner", "logout"):
+    if not isinstance(event, dict) or event.get("nonce") != session["nonce"]:
+        return False
+    if event.get("op") == "resume":
+        if session.get("name") or service.admin():
+            return False
+        # A valid ticket restores only a previously authenticated identity.
+        # Service.model rechecks the DB and pass before sending any data.
+        identity = tickets.recover(event.get("ticket"))
+        session["nonce"] = secrets.token_hex(16)
+        if identity is None:
+            session["feedback"] = dict(id=event["nonce"], op="login", ok=False,
+                                       message="로그인 복구 시간이 지났거나 서버가 다시 시작됐어요. 다시 로그인해 주세요.")
+            return True
+        service.reset()
+        session.update(name=identity[0], until=identity[1], compact=event.get("compact") is True,
+                       ack=True, offer_ticket=True,
+                       feedback=dict(id=event["nonce"], op="resume", ok=True, message="로그인을 복구했어요."))
+        return True
+    if event.get("op") not in ("login", "register", "owner", "logout"):
         return False
     if not service.handle(event, []):
         return False
     if session["feedback"]["ok"]:
+        tickets.revoke(session)
         opening = event["op"] != "logout"
         session["compact"] = opening and event.get("compact") is True
         session["ack"] = opening and event.get("ack") is True
+        session["offer_ticket"] = session["ack"] and event.get("resume") is True and not service.admin()
     return True
 
 
@@ -209,11 +235,25 @@ view = components.declare_component(f"shortpa_{ui_version}", path=folder)
 if "shortpa_session" not in st.session_state:
     st.session_state.shortpa_session = {}
 session = st.session_state.shortpa_session
-searches = shared_search(SCHEMA_VERSION, api_key)
-service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches,
-                  video_lookup=url_analysis(api_key, analysis_revision),
-                  observer=background_observer(api_key, analysis_revision))
+tickets = tab_tickets(SCHEMA_VERSION)
 widget_key = f"finder_{ui_version}"
+
+
+def unavailable(stage):
+    nonce = session.setdefault("nonce", secrets.token_hex(16))
+    view(model={"nonce": nonce, "workspaceError": stage}, default=None, key=widget_key)
+    boot.empty()
+    st.stop()
+
+
+try:
+    searches = shared_search(SCHEMA_VERSION, api_key)
+    service = Service(searches.store, session, admin, bool(api_key), searches.fetch, search_store=searches,
+                      video_lookup=url_analysis(api_key, analysis_revision),
+                      observer=background_observer(api_key, analysis_revision))
+except (sqlite3.Error, OSError):
+    unavailable("database")
+
 # A keyed Streamlit component may already have delivered a new submit. Consume
 # it once, before rendering the previous screen. Service.handle checks the nonce.
 incoming = st.session_state.get(widget_key)
@@ -221,86 +261,102 @@ handle_auth(incoming)
 if session.pop("ack", False):
     # Acknowledge first, without any private rows. The browser requests its
     # workspace with a password-free message. Access is checked again below.
-    view(model={"opening": True, "nonce": session["nonce"], "feedback": session["feedback"]},
-         default=None, key=widget_key)
+    opening = {"opening": True, "nonce": session["nonce"], "feedback": session["feedback"]}
+    if session.pop("offer_ticket", False):
+        opening["ticket"] = tickets.issue(session)
+    view(model=opening, default=None, key=widget_key)
     boot.empty()
     st.stop()
 
-revision = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
-                 for p in shortdata.files_for(CSV) if p.exists())
-channels, vid_channels, formats, overview = profiles(
-    revision, PROFILES.stat().st_mtime_ns if PROFILES.exists() else None, analysis_revision)
-rows, preview, latest = [], [], ""
-# Skip the historical charts entirely on the public page once the scheduled
-# collector has published a matching summary. Old snapshots still work.
-if session.get("name") or service.admin() or overview is None:
-    rows, preview, latest, timeline, overview, archive_growth, windows = catalog(revision, analysis_revision)
+# Handle transport preferences before serializing a large response.
+workspace = (isinstance(incoming, dict) and incoming.get("op") == "workspace"
+             and incoming.get("nonce") == session["nonce"])
+light = workspace and incoming.get("light") is True
+if workspace and incoming.get("plain") is True:
+    session["compact"] = False
+
+stage = "catalog"
 try:
+    revision = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size)
+                     for p in shortdata.files_for(CSV) if p.exists())
+    channels, vid_channels, formats, overview = profiles(
+        revision, PROFILES.stat().st_mtime_ns if PROFILES.exists() else None, analysis_revision)
+    rows, preview, latest = [], [], ""
+    # Skip the historical charts entirely on the public page once the scheduled
+    # collector has published a matching summary. Old snapshots still work.
+    if session.get("name") or service.admin() or overview is None:
+        rows, preview, latest, timeline, overview, archive_growth, windows = catalog(revision, analysis_revision)
+    stage = "member"
     model = service.model(rows, preview, latest)
-except ValueError:
-    service.reset()
-    model = service.model(rows, preview, latest)
-except (sqlite3.Error, OSError):
-    service.reset()
-    session["feedback"] = dict(id=session.get("feedback", {}).get("id", session["nonce"]),
-                               op="login", ok=False, message="회원 정보 조회가 지연되고 있어요. 잠시 후 다시 로그인해 주세요.")
-    model = service.model([], [], "")
-model["monthly_price"] = PRICE
-dramas = []
-if not model["admin"] and model["user"] is None:
-    # Public, read-only summary derived solely from the scheduled catalog.
-    model["overview"] = overview
-else:
-    try:
-        featured = searches.drama_results()
-        model["search_paused"] = searches.paused()
-    except (sqlite3.Error, ValueError, OSError):
-        featured = {"rows": [], "stamp": 0}
-    model["drama_stamp"] = featured["stamp"]
-    reserve = []
-    if len(drama.pick(featured["rows"], [], 6)) < 6:
-        task = drama_reserve(api_key, tuple(drama.FEATURES))
-        if task.done():
-            reserve = task.result()
-    dramas = drama_picks(revision, featured["stamp"], reserve, featured["rows"], rows)
-    model["drama_ids"] = [row[0] for row in dramas]
-    model["drama_checked"] = reserve[0][5] if reserve else ""
-    model["drama_names"] = {vid: drama.FEATURES[vid] for vid in model["drama_ids"] if vid in drama.FEATURES}
-    present = {row[0] for row in model["rows"]}
-    additional = [row for row in dramas if row[0] not in present]
-    if additional:
-        model["rows"] = model["rows"] + additional
+    model["monthly_price"] = PRICE
+    dramas = []
+    if not model["admin"] and model["user"] is None:
+        tickets.revoke(session)
+        service.reset()
+        # Public, read-only summary derived solely from the scheduled catalog.
+        model["overview"] = overview
+    else:
+        stage = "analysis"
+        tickets.touch(session)
+        try:
+            featured = searches.drama_results()
+            model["search_paused"] = searches.paused()
+        except (sqlite3.Error, ValueError, OSError):
+            featured = {"rows": [], "stamp": 0}
+        model["drama_stamp"] = featured["stamp"]
+        reserve = []
+        if len(drama.pick(featured["rows"], [], 6)) < 6:
+            task = drama_reserve(api_key, tuple(drama.FEATURES))
+            if task.done():
+                reserve = task.result()
+        dramas = drama_picks(revision, featured["stamp"], reserve, featured["rows"], rows)
+        model["drama_ids"] = [row[0] for row in dramas]
+        model["drama_checked"] = reserve[0][5] if reserve else ""
+        model["drama_names"] = {vid: drama.FEATURES[vid] for vid in model["drama_ids"] if vid in drama.FEATURES}
+        present = {row[0] for row in model["rows"]}
+        additional = [row for row in dramas if row[0] not in present]
+        if additional:
+            model["rows"] = model["rows"] + additional
+            if model["active"]:
+                model["count"] = len(model["rows"])
+        # Restrict preview charts to the same video and channel IDs as the preview.
+        shown = model["rows"] + model.get("live", [])
+        model["video_formats"] = {
+            r[0]: info[:2] for r in shown
+            if isinstance(info := formats.get(r[0]), list) and len(info) == 3
+        }
+        model["channel_map"] = {r[0]: vid_channels[r[0]] for r in shown if r[0] in vid_channels}
+        shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
+        if light:
+            model["light"] = True
+        model["channel_charts"] = {} if light else {c: channels[c] for c in shown_channels if c and c in channels}
+        model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in timeline}
         if model["active"]:
-            model["count"] = len(model["rows"])
-    # Restrict preview charts to the same video and channel IDs as the preview.
-    shown = model["rows"] + model.get("live", [])
-    model["video_formats"] = {
-        r[0]: info[:2] for r in shown
-        if isinstance(info := formats.get(r[0]), list) and len(info) == 3
-    }
-    model["channel_map"] = {r[0]: vid_channels[r[0]] for r in shown if r[0] in vid_channels}
-    shown_channels = {r[14] or vid_channels.get(r[0]) for r in shown}
-    model["channel_charts"] = {c: channels[c] for c in shown_channels if c and c in channels}
-    model["timeline"] = {r[0]: timeline[r[0]] for r in model["rows"] if r[0] in timeline}
-    if model["active"]:
-        pulse, feed = tracking(api_key, analysis_revision)
-        snapshot, model["pulse_stamp"] = pulse.read(rows, formats, timeline)
-        model["pulse_status"] = pulse.status()
-        model["window_growth"] = {period: dict(counts) for period, counts in windows.items()}
-        momentum.merge_pulse(model, snapshot, archive_growth, model["server_time"])
-        tracked = momentum.watched_channels(model)
-        creator_channel.append_feed(model, tracked, feed, searches.store)
-        url_result = model.get("url_result")
-        apply_report(model)
-        momentum.refresh_growth(model, url_result)
-        model["spike_threshold"] = momentum.SPIKE
-model["open_admin"] = st.query_params.get("admin") == "1"
-model["manage_members"] = model["open_admin"] and st.query_params.get("manage") == "1"
-model["open_register"] = st.query_params.get("join") == "1"
-model["open_account"] = st.query_params.get("account") == "1"
-model["open_analysis"] = st.query_params.get("analysis") == "1"
-model["open_timing"] = st.query_params.get("timing") == "1"
-event = view(model=transport(model, session.get("compact")), default=None, key=widget_key)
+            pulse, feed = tracking(api_key, analysis_revision)
+            snapshot, model["pulse_stamp"] = pulse.read(rows, formats, timeline)
+            model["pulse_status"] = pulse.status()
+            model["window_growth"] = {period: dict(counts) for period, counts in windows.items()}
+            momentum.merge_pulse(model, snapshot, archive_growth, model["server_time"])
+            tracked = momentum.watched_channels(model)
+            creator_channel.append_feed(model, tracked, feed, searches.store)
+            url_result = model.get("url_result")
+            apply_report(model)
+            momentum.refresh_growth(model, url_result)
+            model["spike_threshold"] = momentum.SPIKE
+    model["open_admin"] = st.query_params.get("admin") == "1"
+    model["manage_members"] = model["open_admin"] and st.query_params.get("manage") == "1"
+    model["open_register"] = st.query_params.get("join") == "1"
+    model["open_account"] = st.query_params.get("account") == "1"
+    model["open_analysis"] = st.query_params.get("analysis") == "1"
+    model["open_timing"] = st.query_params.get("timing") == "1"
+    stage = "transfer"
+    response = transport(model, session.get("compact"))
+except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
+    # A transient failure never grants access or invalidates valid credentials.
+    # Do not expose exception text, credentials, or a partially built model.
+    unavailable("database" if isinstance(exc, sqlite3.Error) else stage)
+
+event = view(model=response, default=None, key=widget_key)
 boot.empty()
 # Some component versions only provide the submit as the return value. Never
 # replay an old form submission or interpret a transport message as an action.

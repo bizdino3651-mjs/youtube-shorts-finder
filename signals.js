@@ -41,7 +41,7 @@ const SPSignals = (() => {
       return missing('조회수와 공개 구독자 수가 모두 필요해요.')
     if (!v.fresh || v.last !== a.last) return missing('최근 6시간 안에 수집한 기록이 필요해요.')
     const rates = latestThree(a,v)
-    if (!rates) return missing('최근 24시간 안에 길이가 비슷한 30분~3시간 구간이 연속 3개 필요해요.')
+    if (!rates) return missing('숏파 스코어는 상승 지속성도 평가해요. 타이밍 추세는 2구간부터 확인할 수 있고, 점수 계산에는 최근 24시간 안에 길이가 비슷한 30분~3시간 구간이 연속 3개 필요해요.')
     if (!Array.isArray(v.matched) || v.matched.length < 3 ||
         !Number.isFinite(v.ageMultiple) || v.ageMultiple <= 0)
       return missing('같은 채널에서 게시 후 비슷한 시점의 쇼츠 3편 이상과 평균 조회수가 필요해요.')

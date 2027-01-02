@@ -165,6 +165,19 @@ class MembershipTests(unittest.TestCase):
             rows = db.execute("SELECT name,plan,created,previous_state,expires FROM pass_grants")
             self.assertEqual([tuple(row) for row in rows], [(name, "week", start, "new", end)])
 
+    def test_member_status_reads_committed_trial_while_another_connection_writes(self):
+        name = self.db.register("reader", self.pw)
+        expected = self.db.member_status(name)
+        self.assertTrue(expected["active"])
+        self.assertIn("trial_start", expected)
+        connect = sqlite3.connect
+        with self.db._db(True) as writer:
+            writer.execute("UPDATE members SET state='suspended' WHERE name=?", (name,))
+            # Fail immediately if a read tries to acquire a second write lock.
+            with patch("membership.sqlite3.connect", side_effect=lambda path, **kw: connect(path, timeout=0)):
+                self.assertEqual(self.db.member_status(name), expected)
+        self.assertEqual(self.db.member_status(name), dict(expected, state="suspended", active=False))
+
     def test_concurrent_signup_and_manual_extension(self):
         def attempt(name):
             try:

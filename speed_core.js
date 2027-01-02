@@ -27,37 +27,39 @@ const SPVelocity = (() => {
     return result
   }
 
-  // Work backwards so that a new ten-minute reading does not become an
-  // exaggerated hourly estimate. Never span a counter correction or a gap.
+  // Work backwards from the latest reading. Coalesce only sub-30-minute
+  // samples so two real half-hour intervals survive as two measurements.
+  // Full-day and longer windows belong to the long-term comparison.
   function windows(points) {
     const result = []
     for (let end = points.length - 1; end > 0;) {
-      let start = end - 1, best = Infinity
+      let start = end - 1
       for (let i = start; i >= 0; i--) {
         const h = (points[end].time - points[i].time) / HOUR
-        if (points[i].views > points[i + 1].views || h > 3) break
-        if (h >= 0.5 && Math.abs(h - 1) < best) {
+        if (points[i].views > points[i + 1].views || h >= 24) break
+        if (h >= 0.5) {
           start = i
-          best = Math.abs(h - 1)
+          break
         }
-        if (h >= 1) break
       }
       const a = points[start], b = points[end]
       const hours = (b.time - a.time) / HOUR, delta = b.views - a.views
-      const vph = best === Infinity ? null : delta / hours
-      result.push({start:a.stamp, end:b.stamp, hours, delta, vph})
+      const vph = hours >= 0.5 && hours < 24 && delta >= 0 ? delta / hours : null
+      result.push({start:a.stamp, end:b.stamp, hours, delta, vph, wide:hours > 3})
       end = start
     }
     return result.reverse()
   }
 
   function direction(rates, peak) {
-    if (rates.length < 3 || peak < 10) return NA
-    const [before, prev, cur] = rates.slice(-3)
-    if (cur >= 30 && cur >= prev * 1.25 && cur >= (before + prev) * 0.7) return '급상승'
+    if (rates.length < 2 || peak < 10) return NA
+    const before = rates.at(-3), prev = rates.at(-2), cur = rates.at(-1)
+    // Two measured rates support a provisional comparison. Retain the
+    // additional check against the prior two rates when both are known.
+    if (cur >= 30 && cur >= prev * 1.25 && (before == null || cur >= (before + prev) * 0.7)) return '급상승'
     if (cur >= peak * 0.9 && prev >= peak * 0.9) return '정점유지'
-    if (cur <= peak * 0.65 && cur < prev && (cur <= prev * 0.8 || prev < before)) return '하락'
-    if (cur <= peak * 0.85 && cur <= prev && (prev <= before || prev === peak)) return '둔화'
+    if (cur <= peak * 0.65 && cur < prev && (cur <= prev * 0.8 || (before != null && prev < before))) return '하락'
+    if (cur <= peak * 0.85 && cur <= prev && (prev === peak || (before != null && prev <= before))) return '둔화'
     return NA
   }
 
@@ -96,10 +98,14 @@ const SPVelocity = (() => {
     if (v.trend === NA) return [NA, v.status]
     if (v.ageMultiple == null)
       return [NA, v.matched.length < 3 ? '같은 채널에서 게시 후 비슷한 시점의 기록이 있는 쇼츠가 3편 미만이에요.' : '비슷한 시점의 평균 조회수가 0이에요.']
-    if (views >= 100000 && v.ageMultiple >= 3 && lastPeak >= 1 && lastPeak <= 2 &&
-        v.peakRatio >= 0.1 && v.peakRatio <= 0.85 && (v.trend === '둔화' || v.trend === '하락'))
-      return ['투입적기', '10만 회·게시 후 비슷한 시점의 채널 평균 3배 이상, 최근 두 구간 안의 정점보다 속도가 15% 이상 낮아졌어요.']
-    return [NA, '현재 수치는 타이밍 조건에 해당하지 않아요.']
+    if (v.trend !== '둔화' && v.trend !== '하락')
+      return [NA, '최근 조회 속도가 둔화되거나 하락하는 시점을 기다려요.']
+    if (views < 100000) return [NA, '누적 조회수가 투입적기 기준인 10만 회 미만이에요.']
+    if (v.ageMultiple < 3) return [NA, '게시 후 비슷한 시점의 채널 평균 대비 조회수가 3배 미만이에요.']
+    if (lastPeak < 1 || lastPeak > 2) return [NA, '조회 속도 정점이 직전 두 구간에 없어요.']
+    if (v.peakRatio < 0.1 || v.peakRatio > 0.85)
+      return [NA, '정점 대비 조회 속도가 15~90% 줄었을 때만 투입적기로 봐요.']
+    return ['투입적기', '10만 회·게시 후 비슷한 시점의 채널 평균 3배 이상, 최근 두 구간 안의 정점보다 속도가 15~90% 낮아졌어요.']
   }
 
   function create(model, rows) {
@@ -200,23 +206,11 @@ const SPVelocity = (() => {
       const {lastChange, longWindow} = changes(points)
       const intervals = windows(points), recent = []
       const current = intervals.at(-1)
-      // Delayed collections can still give a meaningful multi-hour average.
-      // Keep that series separate from the usual short-window measurements.
-      if (current?.hours > 3 && current.hours <= 12) {
-        for (const p of intervals) {
-          if (p.hours <= 3 || p.hours > 12 || p.delta < 0) continue
-          p.wide = true
-          p.vph = p.delta / p.hours
-        }
-      }
-      let shortest = Infinity, longest = 0
-      // Only one continuous run of valid intervals can support a timing signal.
+      // All intervals are hourly averages. Irregular spacing alone must
+      // not discard a valid comparison. Stop at corrections or the 24h edge.
       for (let i = intervals.length - 1; i >= 0; i--) {
         const p = intervals[i]
-        if (p.vph == null || p.wide !== current.wide || last - kst(p.start) > 24 * HOUR) break
-        shortest = Math.min(shortest,p.hours)
-        longest = Math.max(longest,p.hours)
-        if (longest > shortest * 2) break
+        if (p.vph == null || last - kst(p.start) > 24 * HOUR) break
         recent.push(p)
       }
       recent.reverse()
@@ -227,6 +221,7 @@ const SPVelocity = (() => {
       const vph = fresh && current ? current.vph : null
       const peakRatio = vph != null && peak > 0 ? vph / peak : null
       const trend = vph != null ? direction(rates, peak) : NA
+      const provisional = fresh && rates.length === 2
       const isShort = verified(a)
       const group = isShort ? (byChannel.get(channel(a)) || []) : []
       const peers = group.slice(0,21).filter(r => r.id !== a.id).slice(0,20)
@@ -243,11 +238,13 @@ const SPVelocity = (() => {
         : !fresh ? '마지막 관측 후 6시간이 지났어요.'
         : !current ? '두 번째 조회수 관측을 기다려요.'
         : current.delta < 0 ? '조회수가 하향 정정되어 다시 수집해야 해요.'
-        : current.hours > 12 ? '관측 간격이 12시간을 넘었어요.'
+        : current.hours >= 24 ? '관측 간격이 24시간 이상이라 최근 속도 비교에서 제외했어요.'
         : current.vph == null ? '30분 이상 떨어진 관측이 필요해요.'
-        : rates.length < 3 ? '최근 24시간 안에 비슷한 길이의 구간 3개가 연속으로 필요해요.'
-        : trend === NA ? '변화가 작거나 방향이 불분명해요.' : '최근 관측 구간 기준'
-      const v = {vph, peak, peakAt, peakRatio, trend, recentCount:rates.length, avg, multiple, sampleN, engagement,
+        : rates.length < 2 ? '최근 24시간 안에 30분 이상인 구간 2개가 필요해요. 구간 길이는 달라도 됩니다.'
+        : trend === NA ? '변화가 작거나 방향이 불분명해요.'
+        : provisional ? '잠정 판정 · 2구간의 시간당 조회수를 비교했어요.'
+        : rates.length + '구간 비교 · 실제 경과 시간으로 환산한 시간당 조회수 기준이에요.'
+      const v = {vph, peak, peakAt, peakRatio, trend, provisional, recentCount:rates.length, avg, multiple, sampleN, engagement,
         observedAgeHours, matched, ageAvg, ageMultiple, lastChange, longWindow,
         ageHours, fresh, last:valid ? a.last : null, intervals, observations:points, observedN:points.length,
         verified:isShort, intervalHours:current?.hours ?? null, status, peerIds:peers.map(r=>r.id)}

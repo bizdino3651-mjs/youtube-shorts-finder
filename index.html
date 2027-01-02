@@ -707,6 +707,7 @@ body.visitor main{margin:0;padding:0 5.5vw;min-height:100vh}
 #guestLogin[aria-busy=true] .signProblem,#authform[aria-busy=true] #problem{color:#5835d6}
 #guestLogin[aria-busy=true] .primaryLogin,#authform[aria-busy=true] .act{opacity:.8;cursor:progress}
 .authRetry{color:#5835d6;text-decoration:underline;margin:6px 0 0 6px}
+#flash .authRetry{color:white}
 .signSplit{color:#74778e;font-size:13px;gap:12px;margin:23px 0 17px}
 .signSplit:before,.signSplit:after{content:'';height:1px;flex:1;background:#ebeaf3}
 .newLogin{color:#573bd4;background:#f3f1ff;border:1px solid #e0dbff;font-size:15px}
@@ -1008,20 +1009,40 @@ function toast(msg,wait=3600){
   if(wait)timer=setTimeout(()=>el.hidden=true,wait)
 }
 let signing=null,slowTimer,attemptNumber=0,openingNonce='',plainNonce='',renderSequence=0
+let retries=0, waitingOnline=false, restoring=false
+const resumeKey='shortpa.member.tab.v1'
+function tabTicket(value){
+  // Only an opaque, expiring, single-use ticket. No password or member record.
+  try{
+    if(value===undefined)return window.sessionStorage.getItem(resumeKey)
+    if(value)window.sessionStorage.setItem(resumeKey,value)
+    else window.sessionStorage.removeItem(resumeKey)
+  }catch{} // Private browsing or a blocked storage policy: ordinary login still works.
+  return null
+}
+function resumeLogin(nonce,ticket){
+  restoring=true
+  signing={op:'resume',nonce}
+  authStatus('이 탭의 로그인을 확인하고 있어요…',true)
+  send('resume',{ticket,compact:typeof DecompressionStream==='function'})
+}
 function authStatus(text,busy=false,retry=false){
   const dialog=box.open&&$('authform')
   const form=dialog||$('guestLogin')
-  const status=dialog?$('problem'):$('guestStatus')
-  if(!form||!status){toast(text,busy?0:6000);return}
-  form.setAttribute?.('aria-busy',String(busy))
-  const submit=form.querySelector('button[type=submit]')
+  let status=dialog?$('problem'):$('guestStatus')
+  if(!form||!status){
+    toast(text,busy?0:6000)
+    status=$('flash')
+  }
+  form?.setAttribute?.('aria-busy',String(busy))
+  const submit=form?.querySelector('button[type=submit]')
   if(submit)submit.disabled=busy
-  for(const el of form.querySelectorAll?.('input')||[])el.readOnly=busy
+  for(const el of form?.querySelectorAll?.('input')||[])el.readOnly=busy
   status.textContent=text
   if(retry){
     const button=document.createElement('button')
     button.type='button';button.className='authRetry';button.textContent='다시 불러오기'
-    button.onclick=()=>requestWorkspace(openingNonce,true)
+    button.onclick=()=>{if(openingNonce){retries=0;requestWorkspace(openingNonce,true)}}
     status.append(button)
   }
 }
@@ -1033,25 +1054,61 @@ function submitAuth(op,name,password){
   if(!name||!password){authStatus('아이디와 비밀번호를 입력해 주세요.');return}
   if(!model.nonce){authStatus('서버에 연결 중입니다. 잠시 후 다시 시도해 주세요.');return}
   signing={op,nonce:model.nonce}
+  tabTicket(null)
   authStatus(op==='register'?'가입 정보를 확인하고 있어요…':'로그인 정보를 확인하고 있어요…',true)
   // Only an explicit form submit carries credentials. Never save or replay them.
-  send(op,{name,password,attempt:++attemptNumber,ack:true,compact:typeof DecompressionStream==='function'})
+  send(op,{name,password,attempt:++attemptNumber,ack:true,resume:op!=='owner',compact:typeof DecompressionStream==='function'})
   slowTimer=setTimeout(()=>authStatus('서버 응답을 기다리고 있어요. 이 화면에서 잠시 기다려 주세요.',true),4000)
 }
-function requestWorkspace(nonce,plain=false){
+function retryWorkspace(reason){
+  clearTimeout(refreshTimer);clearTimeout(slowTimer)
+  if(!openingNonce)return
+  if(window.navigator?.onLine===false){
+    waitingOnline=true
+    authStatus('인터넷 연결이 끊겼어요. 연결되면 자동으로 다시 시도할게요.',true,true)
+    return
+  }
+  if(retries>=2){
+    authStatus(reason+' 자동 재시도 2회를 마쳤어요.',true,true)
+    return
+  }
+  const delay=retries===0?2:5, nonce=openingNonce
+  authStatus(reason+' '+delay+'초 뒤에 자동으로 다시 연결할게요.',true,true)
+  refreshTimer=setTimeout(()=>{
+    if(openingNonce!==nonce)return
+    retries++
+    requestWorkspace(nonce,true)
+  },delay*1000)
+}
+window.addEventListener('online',()=>{
+  if(waitingOnline&&openingNonce)requestWorkspace(openingNonce,true)
+})
+window.addEventListener('offline',()=>{
+  if(openingNonce)retryWorkspace('')
+})
+function requestWorkspace(nonce,light=false){
   clearTimeout(slowTimer);clearTimeout(refreshTimer)
   openingNonce=nonce
   pending=nonce
   clearSecrets()
-  authStatus('로그인되었습니다. 분석 화면을 불러오고 있어요…',true)
-  post('setComponentValue',{value:{op:'workspace',nonce,plain,attempt:++attemptNumber},dataType:'json'})
+  waitingOnline=false
+  if(window.navigator?.onLine===false){retryWorkspace('');return}
+  const plain=plainNonce===nonce
+  authStatus(plain?'압축을 풀지 못해 일반 형식으로 다시 받고 있어요…':
+    light?'채널 차트를 제외하고 분석 자료부터 다시 받고 있어요…':
+    '로그인되었습니다. 분석 화면을 불러오고 있어요…',true)
+  post('setComponentValue',{value:{op:'workspace',nonce,plain,light,attempt:++attemptNumber},dataType:'json'})
+  if(!light)slowTimer=setTimeout(()=>{
+    if(openingNonce===nonce)authStatus('서버에서 분석 자료를 준비하거나 전송 중이에요. 첫 접속은 시간이 더 걸릴 수 있어요.',true)
+  },6000)
   refreshTimer=setTimeout(()=>{
-    authStatus('분석 화면 연결이 지연되고 있어요.',true,true)
-  },20000)
+    if(openingNonce===nonce)retryWorkspace('분석 서버 응답이 늦어지고 있어요.')
+  },light?30000:20000)
 }
 function send(op,fields={}){
   if(pending||!model.nonce)return
-  if(!model.user&&!model.admin&&!['login','register','owner','refresh','logout'].includes(op))return
+  if(!model.user&&!model.admin&&!['login','register','owner','refresh','logout','resume'].includes(op))return
+  if(op==='logout')tabTicket(null)
   pending=model.nonce
   if(op==='search')toast('영상을 찾고 있습니다…',0)
   if(!signing&&box.open && $('problem'))$('problem').textContent='처리 중…'
@@ -1061,6 +1118,7 @@ function send(op,fields={}){
     pending=''
     if(signing){
       clearTimeout(slowTimer)
+      restoring=false
       authStatus(signing.op==='register'?'가입 결과를 받지 못했어요. 로그인으로 가입 여부를 확인해 주세요.':'서버 응답을 받지 못했어요. 연결을 확인한 뒤 다시 로그인해 주세요.')
       signing=null
     }else toast('응답이 늦어지고 있습니다. 상태를 새로고침해 주세요.')
@@ -2048,18 +2106,40 @@ async function unpack(packed){
 window.addEventListener('message',e=>{
   if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='streamlit:render')return
   const m=e.data.args?.model
-  if(!m?.nonce||m.nonce===model.nonce)return
-  if(m.opening){
-    if(m.nonce!==openingNonce&&m.feedback?.ok)requestWorkspace(m.nonce)
+  if(!m?.nonce)return
+  if(m.workspaceError){
+    if(openingNonce&&m.nonce!==openingNonce)return
+    if(!openingNonce)retries=0
+    pending=openingNonce=m.nonce
+    clearSecrets()
+    const stage={
+      catalog:'수집 이력을 읽지 못했어요.',database:'저장소에 연결하지 못했어요.',
+      member:'이용권을 확인하지 못했어요.',analysis:'분석 자료를 준비하지 못했어요.',
+      transfer:'분석 자료를 전송할 형식으로 변환하지 못했어요.'
+    }
+    retryWorkspace(stage[m.workspaceError]||'분석 화면을 준비하지 못했어요.')
     return
   }
+  if(m.nonce===model.nonce&&!openingNonce)return
+  if(m.opening){
+    if(m.nonce!==openingNonce&&m.feedback?.ok){
+      if(signing&&m.feedback.id!==signing.nonce)return
+      ++renderSequence
+      retries=0
+      tabTicket(m.ticket||null)
+      requestWorkspace(m.nonce)
+    }
+    return
+  }
+  if(m.nonce===model.nonce&&openingNonce!==m.nonce)return
   const seq=++renderSequence
   if(!m.packed){receiveModel(m);return}
   // A slower decode must never replace a more recent logout or response.
   unpack(m.packed).then(data=>{
     if(seq===renderSequence&&data.nonce===m.nonce)receiveModel(data)
   },()=>{
-    if(seq!==renderSequence||plainNonce===m.nonce)return
+    if(seq!==renderSequence)return
+    if(plainNonce===m.nonce){retryWorkspace('분석 자료의 압축을 풀 수 없어요.');return}
     plainNonce=m.nonce
     requestWorkspace(m.nonce,true)
   })
@@ -2068,9 +2148,13 @@ function receiveModel(m){
   const firstRender=!model.nonce
   const prev=model.user?.name||model.admin
   const guest=!m.user&&!m.admin
+  const restore=guest&&!m.feedback&&!restoring&&!m.open_admin&&!m.open_register&&
+    (firstRender||prev||openingNonce)&&tabTicket()
+  if(guest&&!restore&&(m.feedback||restoring||prev||openingNonce))tabTicket(null)
+  if(m.admin)tabTicket(null)
   const interrupted=guest&&((signing&&m.feedback?.id!==signing.nonce)||
     (prev&&m.feedback?.op!=='logout')||(m.feedback?.ok&&['login','owner','register'].includes(m.feedback.op)))
-  if(interrupted){
+  if(interrupted&&!restore){
     m={...m,feedback:{id:'expired-'+m.nonce,op:'login',ok:false,message:'연결이 초기화됐어요. 비밀번호를 다시 입력해 로그인해 주세요.'}}
   }
   if(!firstRender&&guest&&!prev&&!signing&&!openingNonce&&!m.feedback&&
@@ -2085,10 +2169,10 @@ function receiveModel(m){
     clearSecrets()
     authStatus(guest?m.feedback?.message||'다시 로그인해 주세요.':'')
   }
-  plainNonce=''
+  plainNonce='';retries=0;waitingOnline=false;restoring=false
   if(prev!==(m.user?.name||m.admin)||!m.active)urlReport.stop()
   if(prev!==(m.user?.name||m.admin)||!m.active)timingHub.clear()
-  const sameView=m.feedback?.op==='refresh'&&model.latest===m.latest&&model.count===m.count&&model.api===m.api
+  const sameView=m.feedback?.op==='refresh'&&model.light===m.light&&model.latest===m.latest&&model.count===m.count&&model.api===m.api
     &&JSON.stringify(model.watch24)===JSON.stringify(m.watch24)
     && model.pulse_stamp===m.pulse_stamp&&model.watch_stamp===m.watch_stamp&&JSON.stringify(model.news_read)===JSON.stringify(m.news_read)
     && JSON.stringify(model.growth24)===JSON.stringify(m.growth24)&&JSON.stringify(model.marks)===JSON.stringify(m.marks)
@@ -2141,7 +2225,13 @@ function receiveModel(m){
   if(firstRender&&(m.manage_members&&m.admin||m.open_account&&m.user))page=8
   // Honor a direct timing link only for an existing session. New sign-ins start on Home.
   if(firstRender&&auth&&!entered&&m.open_timing&&page===0)page=11
+  if(f?.op==='resume'&&f.ok){
+    if(box.open)box.close()
+    page=(!auth||m.open_account)?8:m.open_timing?11:0
+  }
   render()
+  if(restore){resumeLogin(m.nonce,restore);return}
+  if(m.light)toast('분석 화면을 먼저 열었어요. 채널 차트는 다음 갱신 때 불러옵니다.',6000)
   if(entered)urlReport.resume()
   if(showResult)urlReport.result(m.analyzed_id)
   if(auth&&box.open&&f?.ok&&['watch24_start','watch24_stop'].includes(f.op)){

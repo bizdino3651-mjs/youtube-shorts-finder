@@ -5,8 +5,10 @@ import json
 import re
 import secrets
 import sqlite3
+import threading
 import time
 import unicodedata
+from collections import OrderedDict
 
 import creator_channel
 
@@ -36,6 +38,60 @@ def _admin_key(secret):
 
 def _is_owner_id(normalized):
     return hmac.compare_digest(hashlib.sha256(normalized.encode()).hexdigest(), OWNER_ID_DIGEST)
+
+
+class TabTickets:
+    """Single-use, in-process member login recovery. Never cache an owner or a model."""
+    IDLE = 30 * 60
+    LIMIT = 10000
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.entries = OrderedDict()
+
+    def revoke(self, session):
+        with self.lock:
+            self.entries.pop(session.pop("ticket_id", None), None)
+
+    def issue(self, session):
+        self.revoke(session)
+        now = int(time.time())
+        if not session.get("name") or session.get("owner") or session.get("until", 0) <= now:
+            return None
+        token = secrets.token_urlsafe(32)
+        key = hashlib.sha256(token.encode()).digest()
+        with self.lock:
+            while self.entries and (len(self.entries) >= self.LIMIT or
+                                    next(iter(self.entries.values()))[2] <= now):
+                self.entries.popitem(last=False)
+            self.entries[key] = (session["name"], session["until"], now + self.IDLE)
+            session["ticket_id"] = key
+        return token
+
+    def touch(self, session):
+        key = session.get("ticket_id")
+        if not key:
+            return
+        now = int(time.time())
+        with self.lock:
+            entry = self.entries.get(key)
+            if not entry:
+                return
+            name, until, expires = entry
+            if min(until, expires) <= now or name != session.get("name"):
+                self.entries.pop(key)
+                return
+            self.entries[key] = (name, until, now + self.IDLE)
+            self.entries.move_to_end(key)
+
+    def recover(self, token):
+        if not isinstance(token, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{43}", token):
+            return None
+        with self.lock:
+            entry = self.entries.pop(hashlib.sha256(token.encode()).digest(), None)
+        if entry and min(entry[1:]) > time.time():
+            return entry[:2]
+        return None
 
 
 class Service:

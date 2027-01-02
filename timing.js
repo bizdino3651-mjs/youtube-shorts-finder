@@ -161,12 +161,17 @@ const timingHub = (() => {
   function decision(v){
     return v.flag==='투입적기'?'추천':v.flag==='저성과-후순위'?'비추천':'보류'
   }
-  let calc, pool=[], ready=null, explorer=null, hits=0, alerts=0
+  // A single valid VPH is useful even before a second interval is available.
+  // The trend and the separate follow-up recommendation can overlap.
+  const comparable=v=>v.vph!=null&&v.recentCount>=2
+  const trendLabel=v=>!comparable(v)?'비교 제외':v.trend===NA?'신호 없음':v.trend
+  const trendBasis=v=>!comparable(v)?'비교 제외':v.provisional?'잠정 판정 · 2구간':v.recentCount+'구간 비교'
+  let calc, pool=[], ready=null, explorer=null, hits=0, alerts=0, pending=0, pendingAlerts=0
   const init=()=>({tab:0,query:'',scope:'all',sort:'vph',take:15})
   let state=init()
   function clear(){state=init()}
   function ingest(){
-    ready=explorer=calc=null; pool=[]; hits=alerts=0
+    ready=explorer=calc=null; pool=[]; hits=alerts=pending=pendingAlerts=0
     if(!auth)return
     const map=new Map(), rows=data.concat(liveRows)
     calc=SPVelocity.create(model,rows)
@@ -178,7 +183,12 @@ const timingHub = (() => {
     pool=[...map.values()]
     for(const a of pool){
       if(!model.timeline?.[a.id]&&a.first===a.last&&!liveRows.length)continue
-      if(calc(a).flag==='투입적기'){hits++;if(followed(a))alerts++}
+      const v=calc(a)
+      if(v.flag==='투입적기'){
+        hits++
+        if(v.provisional)pending++
+        if(followed(a)){alerts++;if(v.provisional)pendingAlerts++}
+      }
     }
   }
   function followed(a){
@@ -195,11 +205,14 @@ const timingHub = (() => {
   }
   function headline(){
     if(!hits)return ''
-    return `<button class="tm-strip" onclick="timingHub.open(${alerts?4:1})">${rateIcon}<b>${alerts?'관심 채널·영상 '+alerts+'편':'쇼츠 '+hits+'편'}이 투입적기 조건에 들어왔어요</b><span>시간당 조회수 보기 ${icon(12)}</span></button>`
+    const tentative=alerts?pendingAlerts:pending
+    return `<button class="tm-strip" onclick="timingHub.open(${alerts?4:1})">${rateIcon}<b>${alerts?'관심 채널·영상 '+alerts+'편':'쇼츠 '+hits+'편'}이 투입적기 조건에 들어왔어요${tentative?' · 잠정 '+tentative+'편 포함':''}</b><span>시간당 조회수 보기 ${icon(12)}</span></button>`
   }
   function badge(v){
     const state=decision(v)
-    return `<span class="tm-label ${state==='추천'?'good':state==='비추천'?'hot':''}" title="${esc(v.reason)}">${state}</span>`
+    const label=v.flag==='초기신작-관찰'?'신작 관찰':v.flag==='폭주정점-보류'?'정점 보류':
+      v.flag===NA&&!comparable(v)?'판정 대기':state
+    return `<span class="tm-label ${state==='추천'?'good':state==='비추천'?'hot':''}" title="${esc(v.reason)}">${label}</span>`
   }
   function local(s,key){
     return !s||s.toLowerCase().split(/\s+/).every(w=>key.includes(w))
@@ -214,9 +227,14 @@ const timingHub = (() => {
     const scope=state.scope
     const basis=entries().filter(({a,shop,saved})=>
       (scope==='all'||(scope==='shop'&&shop)||(scope==='saved'&&saved))&&local(state.query,a.text+' '+a.id.toLowerCase()+' '+(shop?.category||'')))
-    const filters=[()=>true,x=>x.v.flag==='투입적기',x=>x.v.flag==='폭주정점-보류',x=>x.v.trend==='급상승',x=>x.saved&&x.v.flag==='투입적기',x=>x.v.flag==='초기신작-관찰',x=>x.v.ageMultiple>=3,x=>x.v.vph==null,()=>true,x=>x.v.trend!==NA]
+    const filters=[()=>true,x=>x.v.flag==='투입적기',x=>x.v.flag==='폭주정점-보류',x=>x.v.trend==='급상승',
+      x=>x.saved&&x.v.flag==='투입적기',x=>x.v.flag==='초기신작-관찰',x=>x.v.ageMultiple>=3,
+      x=>!comparable(x.v),()=>true,x=>x.v.trend!==NA,
+      x=>x.v.trend==='둔화'||x.v.trend==='하락',x=>comparable(x.v)&&x.v.trend===NA]
     const counts=filters.map(f=>basis.filter(f).length)
-    return {basis,counts,rows:basis.filter(filters[state.tab]||filters[0]).sort(compareRows)}
+    const measured=basis.filter(x=>x.v.vph!=null).length
+    const tentative=basis.filter(x=>x.v.provisional).length
+    return {basis,counts,measured,tentative,rows:basis.filter(filters[state.tab]||filters[0]).sort(compareRows)}
   }
   function chart(v,big){
     const points=v.intervals.slice(-24)
@@ -283,11 +301,21 @@ const timingHub = (() => {
     if(!box.open)box.showModal()
     box.scrollTop=0
   }
-  const duration=h=>h<1/60?Math.round(h*3600)+'초':h<3?fmt(Math.round(h*60))+'분':h<24?fmt(h)+'시간':fmt(h/24)+'일'
+  function duration(h){
+    if(h<1/60)return Math.round(h*3600)+'초'
+    if(h>=24)return fmt(h/24)+'일'
+    const minutes=Math.round(h*60), remainder=minutes%60
+    return minutes<60?minutes+'분':Math.floor(minutes/60)+'시간'+(remainder?' '+remainder+'분':'')
+  }
+  function comparison(v){
+    if(!comparable(v))return ''
+    const pair=v.intervals.slice(-2).map(p=>duration(p.hours)+' 평균 '+fmt(p.vph)+'회')
+    return `<small>${trendLabel(v)} · ${trendBasis(v)}<br>시간당 조회수　${pair.join(' → ')}</small>`
+  }
   const net=d=>(d>0?'+':'')+fmt(d)+'회'
   // Separate the editorial advice from the underlying measured timing flag.
   function action(v){
-    if(v.flag==='투입적기')return ['지금 후속편을 올려 보세요',
+    if(v.flag==='투입적기')return [v.provisional?'후속편을 준비하고 다음 기록을 확인하세요':'지금 후속편을 올려 보세요',
       '조회수가 채널 평균의 '+mult(v.ageMultiple)+'이고 시간당 증가량은 최고치보다 '+fmt((1-v.peakRatio)*100)+'% 줄었어요. 같은 주제에 새로운 내용을 더해 보세요.']
     if(v.flag==='폭주정점-보류')return ['후속편은 준비하고 조금 더 기다리세요',
       '원래 영상이 시간당 '+fmt(v.vph)+'회씩 늘고 있어요. 증가 속도가 꺾이는지 한 번 더 확인하세요.']
@@ -300,22 +328,20 @@ const timingHub = (() => {
     if(!v.verified)reason='아직 쇼츠 형식인지 확인되지 않았어요.'
     else if(!v.last)reason='최근 조회수 기록을 확인할 수 없어요.'
     else if(c?.delta<0)reason='조회수가 하향 조정돼서 증가 속도를 다시 확인해야 해요.'
-    else if(c?.hours>12)reason=duration(c.hours)+' 동안 '+(c.delta?fmt(c.delta)+'회 늘었지만':'조회수 변화가 없었지만')+' 확인 간격이 길어 지금의 증가 속도는 알 수 없어요.'
+    else if(c?.hours>=24)reason=duration(c.hours)+' 동안 '+(c.delta?fmt(c.delta)+'회 늘었지만':'조회수 변화가 없었지만')+' 확인 간격이 길어 지금의 증가 속도는 알 수 없어요.'
     else if(!v.fresh)reason='마지막 기록 이후 6시간이 넘어서 지금의 증가 속도는 알 수 없어요.'
     else if(!c)reason='아직 기록이 한 번뿐이라 조회수가 얼마나 빨리 늘고 있는지 알 수 없어요.'
-    else if(v.vph==null)reason='조회수 기록이 너무 가까워요. 30분 이상 간격을 둔 기록이 필요해요.'
+    else if(!comparable(v))reason=v.status
     else if(v.observedAgeHours==null)reason='게시 시각을 몰라 다른 영상과 같은 시점에 비교하기 어려워요.'
-    else if(v.trend===NA)reason=v.vph===0?'최근 기록에서 조회수가 늘지 않았어요.':'최근 시간당 평균 '+fmt(v.vph)+'회 늘었지만 속도가 더 빨라지는지는 아직 알 수 없어요.'
+    else if(v.trend===NA)reason=v.vph===0?'최근 기록에서 조회수가 늘지 않았어요.':'구간별 시간당 조회수를 비교했지만 뚜렷한 추세가 없어요.'
     else if(v.matched.length<3)reason='비슷한 시점에 비교할 쇼츠가 '+v.matched.length+'편이에요. 채널 평균을 알려면 3편 이상 필요해요.'
-    else reason='지금 후속편을 앞당겨 올릴 근거가 충분하지 않아요.'
+    else reason=v.reason||'지금 후속편을 앞당겨 올릴 근거가 충분하지 않아요.'
     return ['추가 업로드는 잠시 미루세요',reason+' 진행 중인 업로드 일정은 유지하세요.']
   }
   function advice(v){
     const [title,body]=action(v),state=decision(v)
-    const help=state!=='보류'||v.flag==='초기신작-관찰'||v.flag==='폭주정점-보류'?'':v.matched.length<3?
-      '비교 가능한 같은 채널 쇼츠 '+v.matched.length+'편 / 최소 3편 · 시간이 지나도 비교 영상이 부족하면 보류가 유지돼요.':
-      v.recentCount<3?'속도 변화 확인 중 · 연속 '+v.recentCount+'구간 / 최소 3구간':''
-    return `<div class="vc-advice ${state==='추천'?'good':state==='비추천'?'low':''}"><div><span>${state}</span><b>${esc(title)}</b></div><p>${esc(body)}</p>${help?`<small>${esc(help)}</small>`:''}</div>`
+    const help=v.flag===NA&&!comparable(v)?'추세 비교 제외 · 유효한 구간 '+(v.fresh?v.recentCount:0)+'개 / 최소 2개':''
+    return `<div class="vc-advice ${state==='추천'?'good':state==='비추천'?'low':''}"><div><span>${state}</span><b>${esc(title)}</b></div><p>${esc(body)}</p>${comparison(v)}${help?`<small>${esc(help)}</small>`:''}</div>`
   }
   function simpleFigures(v){
     const age=v.ageHours==null?'게시 시각 미확인':v.ageHours<1?'1시간 이내':v.ageHours<24?Math.floor(v.ageHours)+'시간 전':Math.floor(v.ageHours/24)+'일 전'
@@ -330,7 +356,7 @@ const timingHub = (() => {
       <p><b>추천</b>　누적 10만 회 이상, 채널 평균의 3배 이상이고 최근 한두 구간 전 정점보다 시간당 증가량이 15~90% 줄어들며 둔화 또는 하락할 때입니다.</p>
       <p><b>비추천</b>　게시 후 5일 이상 지난 기록에서 조회수가 1만 회 미만이고 채널 평균에도 못 미칠 때입니다.</p>
       <p><b>보류</b>　게시 후 48시간 이내이거나, 시간당 1천 회 이상으로 급상승하거나 정점을 유지할 때 우선 보류합니다. 기록이 부족하거나 두 기준에 들지 않을 때도 보류합니다.</p>
-      <p>최근 6시간 이내에 확인한 쇼츠만 평가합니다. 채널 평균은 같은 채널에서 게시 후 비슷한 시점에 기록한 다른 쇼츠 3~20편으로 계산합니다. 속도 추세에는 길이가 비슷한 연속 3구간 이상이 필요합니다.</p>
+      <p>최근 6시간 이내에 확인한 쇼츠만 평가합니다. 채널 평균은 같은 채널에서 게시 후 비슷한 시점에 기록한 다른 쇼츠 3~20편으로 계산합니다. 마지막 관측 전 24시간 안의 연속 구간을 시간당 평균으로 비교합니다. 2구간은 잠정 판정이며, 3구간부터 일반 판정입니다.</p>
     </details>`
   }
   function velocityFigures(v){
@@ -363,13 +389,13 @@ const timingHub = (() => {
       <p>시간당 조회수(VPH)는 두 기록 사이에 늘어난 조회수를 시간으로 나눈 값입니다. 아래 막대는 각 구간의 평균 속도입니다.</p>
       <p>조회수 ${fmt(a.v)}회 · 좋아요 ${fmt(a.likes)} · 댓글 ${fmt(a.comments)}${v.flag===NA?'':' · '+esc(v.flag)}</p>
       ${velocityFigures(v)}
-      <div class="tm-split"><b>${v.trend===NA?(v.vph==null?'최근 VPH 관측 대기':'추세 판단 대기'):v.trend}</b></div>
+      <div class="tm-split"><b>${v.vph==null?'최근 VPH 관측 대기':trendLabel(v)}</b><small>${v.vph==null||comparable(v)?trendBasis(v):'유효한 구간 1개'}</small></div>
       <p>${esc(v.reason)}${v.status!==v.reason&&v.trend===NA?' '+esc(v.status):''}</p>
       ${valid?`<div class="tm-plot">${chart(v,true)}</div>`:''}
       ${v.observations.length?`<details><summary>관측 내역 · 표시용 기록 ${v.observedN}개</summary><p>최근 기록을 우선해 최대 30개를 표시합니다. 변화량은 표의 이전 시각과 비교합니다. VPH는 30분 이상 간격을 확보해 별도로 계산합니다.</p><div class="tm-scroll"><table><thead><tr><th>관측 시각 (KST)</th><th>조회수</th><th>변화량</th></tr></thead><tbody>
       ${v.observations.map((p,i)=>`<tr><td>${esc(shortTime(p.stamp))}</td><td>${fmt(p.views)}</td><td>${i?net(p.views-v.observations[i-1].views):'—'}</td></tr>`).reverse().join('')}</tbody></table></div></details>`:''}
-      ${valid?`<details><summary>VPH 계산 구간 보기</summary><div class="tm-scroll"><table><thead><tr><th>구간 시작 → 끝</th><th>조회수 변화</th><th>VPH</th></tr></thead><tbody>
-      ${v.intervals.slice(-24).filter(p=>p.vph!=null).reverse().map(p=>`<tr><td>${esc(shortTime(p.start))} → ${esc(shortTime(p.end))}</td><td>${fmt(p.delta)}</td><td>${fmt(p.vph)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+      ${valid?`<details><summary>VPH 계산 구간 보기</summary><div class="tm-scroll"><table><thead><tr><th>구간 시작 → 끝 (KST)</th><th>경과 시간</th><th>조회수 변화</th><th>VPH</th></tr></thead><tbody>
+      ${v.intervals.slice(-24).filter(p=>p.vph!=null).reverse().map(p=>`<tr><td>${esc(shortTime(p.start))} → ${esc(shortTime(p.end))}</td><td>${duration(p.hours)}</td><td>${fmt(p.delta)}</td><td>${fmt(p.vph)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
       <small>숏파 자체 계산${v.ageAvg!=null?' · 비슷한 시점의 평균 '+fmt(v.ageAvg)+'회':''}${shop?' · '+esc(shop.category)+' 관련 표현 ‘'+esc(shop.matched)+'’':''}</small>
       </details>
       ${urlReport.compare(a,v,pool,calc)}
@@ -383,7 +409,7 @@ const timingHub = (() => {
     return `<div class="tm-line">
       <div class="tm-main"><a href="${esc(link(a))}" aria-label="YouTube에서 열기" target="_blank" rel="noopener">${imageTag(a)}</a>
       <div><button class="tm-title" onclick="analyze(${a.i})">${titleFor(a)}</button><small>${esc(a.c)} · ${num(a.v)}회${saved?' · 관심':''}${shop?' · '+esc(shop.category):''}</small>${note?`<small>${note}</small>`:''}</div></div>
-      <button class="tm-vph" onclick="analyze(${a.i})" title="${esc(v.status)}"><b>${fmt(v.vph)}</b>${v.vph!=null?'<small>'+Math.round(v.intervalHours*60)+'분 평균</small>':''}<small>${v.trend===NA?'추세 대기':v.trend}</small></button>
+      <button class="tm-vph" onclick="analyze(${a.i})" title="${esc(v.status)}"><b>${fmt(v.vph)}</b>${v.vph!=null?'<small>'+duration(v.intervalHours)+' 평균</small>':''}<small>${trendLabel(v)}${v.provisional?' · 잠정':''}</small></button>
       <button class="tm-mini" onclick="analyze(${a.i})" aria-label="시간당 조회수 그래프">${chart(v,false)}</button>
       <div class="tm-multi"><b>${esc(mult(v.ageMultiple))}</b><small>비교 ${v.matched.length}편</small></div>
       <div class="tm-flag">${badge(v)}<small>${esc(shortTime(v.last))}</small></div>
@@ -399,10 +425,10 @@ const timingHub = (() => {
       ${words.map(({word,videos,channels,median,top},i)=>`<tr><td><button onclick="timingHub.keyword(${i})">${esc(word)}</button></td><td>${fmt(videos)}</td><td>${fmt(channels)}</td><td>${fmt(median)}</td><td><button class="tm-keytitle" onclick="analyze(${top.i})">${titleFor(top)}</button></td></tr>`).join('')}</tbody></table></div>`:'<p>조건에 맞는 비교 표본이 없습니다.</p>'}
     </section>`
   }
-  const labels=['전체','투입적기','폭주정점 보류','급상승','관심 알림','48시간 이내','평균 3배 이상','관측 대기','키워드 비교','추세 확인']
+  const labels=['전체','투입적기','폭주정점 보류','급상승','관심 알림','48시간 이내','평균 3배 이상','비교 제외','키워드 비교','추세 확인','둔화·하락','신호 없음']
   function view(){
     if(!auth)return locked()
-    const {basis,counts,rows}=chosen(), n=state.tab
+    const {basis,counts,measured,tentative,rows}=chosen(), n=state.tab
     const names=['전체 쇼츠','쇼핑 소재','관심 채널·영상']
     return `<section class="tm">
       <div class="tm-split tm-heading"><div><h1>쇼츠 타이밍</h1><p>시간당 조회수와 고점 이후의 변화를 비교하세요.</p></div>
@@ -414,22 +440,31 @@ const timingHub = (() => {
         <div class="tm-scopes">${['all','shop','saved'].map((k,i)=>`<button aria-pressed="${state.scope===k}" onclick="timingHub.scope('${k}')">${names[i]}</button>`).join('')}</div>
         <form role="search" onsubmit="event.preventDefault();timingHub.find()"><input id="tm-word" type="search" aria-label="수집 영상 필터" placeholder="영상 제목, 채널, 키워드" value="${esc(state.query)}" maxlength="80"><button>검색</button></form>
         <button class="tm-reset" onclick="timingHub.reset()">초기화</button></div>
-      <div class="tm-stats">${[[0,'확인 쇼츠',basis.length,'VPH 집계 '+fmt(basis.length-counts[7])+'편'],[1,'투입적기',counts[1],'최근 고점 이후 둔화'],[2,'폭주정점 보류',counts[2],'시간당 1천 회 이상'],[3,'급상승',counts[3],'직전 구간 대비 가속']].map(([key,name,count,desc])=>`<button onclick="timingHub.tab(${key})" aria-pressed="${n===key}"><small>${name}</small><strong>${fmt(count)}<em>편</em></strong><small>${esc(desc)}</small></button>`).join('')}</div>
-      <div class="tm-tabs">${[0,9,1,2,3,4,5,6,7,8].map(i=>`<button aria-pressed="${i===n}" onclick="timingHub.tab(${i})">${labels[i]}${i===4||i===9?' '+counts[i]:''}</button>`).join('')}</div>
+      <div class="tm-stats">${[[0,'확인 쇼츠',basis.length,'VPH 집계 '+fmt(measured)+'편'],[1,'투입적기',counts[1],'최근 고점 이후 둔화'],[2,'폭주정점 보류',counts[2],'시간당 1천 회 이상'],[3,'급상승',counts[3],'직전 구간 대비 가속']].map(([key,name,count,desc])=>`<button onclick="timingHub.tab(${key})" aria-pressed="${n===key}"><small>${name}</small><strong>${fmt(count)}<em>편</em></strong><small>${esc(desc)}</small></button>`).join('')}</div>
+      <p class="tm-split" role="status"><small><b>추세 비교 ${fmt(counts[9]+counts[11])}편</b>${tentative?' · 2구간 잠정 '+fmt(tentative)+'편 포함':''}</small>
+        <small>급상승과 폭주정점 보류에 같은 영상이 포함될 수 있어요.</small></p>
+      <div class="tm-tabs">${[0,9,1,2,3,10,4,5,6,11,7,8].map(i=>`<button aria-pressed="${i===n}" onclick="timingHub.tab(${i})">${labels[i]}${[4,7,9,10,11].includes(i)?' '+fmt(counts[i]):''}</button>`).join('')}</div>
       ${n===8?kwPanel(basis):`<div class="tm-panel">
         <div class="tm-split"><h2>${labels[n]} <small>${fmt(rows.length)}편</small></h2>
         <select aria-label="결과 정렬" onchange="timingHub.sort(this.value)">${[['vph','시간당 조회수(VPH) 높은 순'],['day','24시간 증가순'],['week','7일 증가순'],['month','30일 증가순'],['multiple','비슷한 시점 대비 배수순'],['views','조회수순'],['new','최근 게시순']].map(([k,v])=>`<option value="${k}" ${state.sort===k?'selected':''}>${v}</option>`).join('')}</select></div>
-        ${state.sort==='vph'?'<p class="tm-help"><b>VPH</b>는 최근 관측 구간에서 한 시간에 평균 몇 회 늘었는지 보여줍니다. 2시간에 1,000회 늘면 VPH는 500입니다. 계산 대기 영상은 맨 아래에 표시됩니다.</p>':''}
+        ${n===7?`<p class="tm-help">최근 VPH가 없는 영상 ${fmt(basis.length-measured)}편과 한 구간만 계산된 영상 ${fmt(measured-counts[9]-counts[11])}편입니다. 분석에서 영상별 사유를 확인하세요.</p>`:
+          n===11?'<p class="tm-help">두 구간 이상 비교했지만 변화가 작거나 방향이 뚜렷하지 않은 영상입니다.</p>':
+          state.sort==='vph'?'<p class="tm-help"><b>VPH</b>는 구간별 조회수 증가량을 실제 경과 시간으로 나눈 값입니다. 30분 이상인 구간 2개부터 길이가 달라도 비교합니다. 두 구간만 있으면 잠정 판정입니다.</p>':''}
         ${state.sort==='multiple'?'<p>같은 채널에서 게시 후 비슷한 시간이 지났을 때의 조회수를 비교합니다. 비교 가능한 다른 쇼츠가 3편 이상이어야 배수가 표시됩니다.</p>':''}
         ${n===4||state.scope==='saved'?'<p>즐겨찾기한 영상과 추적 중인 채널을 모았습니다. 관심 알림은 그중 현재 투입적기인 영상만 보여줍니다.</p>':''}
         ${state.scope==='shop'?'<p>영상 제목의 제품 관련 표현으로 분류합니다. 실제 유튜브 상품 태그 유무는 확인되지 않습니다.</p>':''}
         ${rows.length?`<div class="tm-columns"><span>영상 · 누적 조회수</span><span>시간당 조회수</span><span>시간당 변화</span><span>평균 대비</span><span>후속편 · 확인 시각</span><span>도구</span></div>
-        ${rows.slice(0,state.take).map(row).join('')}${rows.length>state.take?'<button class="chip more" onclick="timingHub.more()">15편 더 보기</button>':''}`:`<div class="tm-empty"><h3>${n===4?'관심 영상 중 투입적기인 영상이 없습니다.':'현재 조건에 맞는 영상이 없습니다.'}</h3><p>쇼츠 형식과 관측 기록이 확인되면 결과가 달라질 수 있습니다.</p><button class="mini" onclick="timingHub.reset()">전체 쇼츠 보기</button></div>`}
+        ${rows.slice(0,state.take).map(row).join('')}${rows.length>state.take?'<button class="chip more" onclick="timingHub.more()">15편 더 보기</button>':''}`:
+          n===1&&counts[10]?`<div class="tm-empty"><h3>속도가 줄어든 ${fmt(counts[10])}편 중 투입적기 조건을 모두 충족한 영상은 없어요.</h3>
+            <p>게시 경과 시간, 누적 조회수, 같은 채널 평균 대비 배수와 고점 이후 감소 폭을 함께 확인합니다.</p>
+            <button class="mini" onclick="timingHub.tab(10)">둔화·하락 영상 보기</button></div>`:
+          `<div class="tm-empty"><h3>${n===4?'관심 영상 중 투입적기인 영상이 없습니다.':'현재 조건에 맞는 영상이 없습니다.'}</h3><p>쇼츠 형식과 관측 기록이 확인되면 결과가 달라질 수 있습니다.</p><button class="mini" onclick="timingHub.reset()">전체 쇼츠 보기</button></div>`}
       </div>`}
       <details class="tm-method"><summary>숏파 계산 기준과 미표시 사유</summary>
       <p>직전 대비는 1시간 이내 두 관측의 조회수 차이입니다. 약 24시간은 ±2시간, 7일은 ±6시간, 30일은 ±12시간 안에서 가장 가까운 기록과 비교합니다. 최근 6시간 이내에 끝나는 실제 구간만 사용하고, 기준 기록이 없으면 관측 대기로 표시해요. 음수는 공개 조회수가 줄어든 경우입니다.</p>
-      <p>VPH는 두 관측 사이 조회수 변화량을 실제 경과 시간으로 나눈 숏파 계산값입니다. 30분~3시간 중 1시간에 가까운 간격을 우선합니다. 관측 간격이 3시간을 넘으면 최대 12시간까지 구간 평균으로 표시합니다. 6시간 넘게 갱신되지 않았거나 조회수가 하향 정정된 구간은 현재 VPH에서 제외합니다. 추세는 마지막 관측 기준 24시간 내 연속 3구간 이상을 비교합니다. 단기와 장기 구간은 분리하고, 가장 긴 간격이 가장 짧은 간격의 2배를 넘으면 비교를 중단합니다. 시각은 한국 기준입니다.</p>
-      <p>막대는 최근 최대 24개 관측 구간입니다. 막대 간격은 동일하고 실제 경과 시간은 다를 수 있습니다. 초록은 최근 24시간의 연속 관측 최고치, 보라는 마지막 구간입니다. 최신 추세는 비교 가능한 연속 3구간 이상에서만 판독합니다.</p>
+      <p>VPH는 구간별 조회수 증가량을 실제 경과 시간으로 나눈 값입니다. 30분 미만의 짧은 기록은 이전 기록과 합쳐 계산하고, 24시간 이상인 구간은 최근 VPH에서 제외합니다. 마지막 관측이 6시간보다 오래됐거나 조회수가 하향 정정된 경우 해당 구간은 현재 판정에 쓰지 않습니다.</p>
+      <p>마지막 관측 직전 24시간 안에 연속 2구간이 있으면 잠정 판정하고, 3구간부터 일반 판정합니다. 긴 구간의 평균은 그 안의 짧은 변화를 보여 주지 못하므로 다음 관측에서 다시 확인하세요. 신호 없음은 비교 후 뚜렷한 방향이 없는 경우, 비교 제외는 유효한 구간이 부족한 경우입니다.</p>
+      <p>막대는 최근 최대 24개 관측 구간입니다. 막대 간격은 동일하고 실제 경과 시간은 다를 수 있습니다. 초록은 최근 24시간의 연속 관측 최고치, 보라는 마지막 구간입니다. 시각은 한국 기준입니다.</p>
       <p>배수는 같은 채널에서 게시 후 경과 시간이 비슷한 다른 쇼츠 3~20편의 평균과 비교합니다. 기준 시점의 ±20% 안에서 최대 7일 차이까지 허용하고, 영상별로 가장 가까운 실제 관측값만 씁니다. 장기 평균은 1~30일 중 7일에 가장 가까운 관측 구간을 사용합니다. 참여율은 좋아요와 댓글 합계를 조회수로 나눈 비율입니다.</p>
       <p>게시 48시간 이내는 관찰을 우선합니다. 10만 회·평균 3배 이상이고 직전 두 구간 안의 정점에서 속도가 15~90% 낮아진 하락·둔화 영상은 투입적기, 시간당 1천 회 이상 급상승·정점 유지는 보류, 5일 이상·1만 회 미만·표본 평균 미만은 후순위입니다. 숏파의 참고 기준이며 성과를 보장하지 않습니다.</p></details>
     </section>`
@@ -448,7 +483,12 @@ const timingHub = (() => {
     const f=x=>x==null?NA:+x.toFixed(2)
     const periods=['tick','day','week','month']
     lines[0].push(...periods.flatMap(period=>[period+'_delta',period+'_from_kst']))
-    for(const {a,v,shop,growth} of rows)lines.push([v.last,link(a),a.t,a.c,a.pub||NA,a.v,a.likes,a.comments,f(v.engagement),f(v.vph),v.vph==null?NA:f(v.intervalHours*60),v.trend,f(v.peak),v.sampleN,f(v.avg),f(v.multiple),shop?.category,v.flag,v.reason,v.lastChange?.start,v.lastChange?.delta,v.longWindow?.start,f(v.longWindow?.vph),v.matched.length,f(v.ageAvg),f(v.ageMultiple),...periods.flatMap(p=>[growth[p]?.delta,growth[p]?.start])])
+    lines[0].push('comparison_status','comparison_intervals','previous_vph','previous_interval_minutes')
+    for(const {a,v,shop,growth} of rows){
+      const previous=comparable(v)?v.intervals.at(-2):null
+      lines.push([v.last,link(a),a.t,a.c,a.pub||NA,a.v,a.likes,a.comments,f(v.engagement),f(v.vph),v.vph==null?NA:f(v.intervalHours*60),v.trend,f(v.peak),v.sampleN,f(v.avg),f(v.multiple),shop?.category,v.flag,v.reason,v.lastChange?.start,v.lastChange?.delta,v.longWindow?.start,f(v.longWindow?.vph),v.matched.length,f(v.ageAvg),f(v.ageMultiple),...periods.flatMap(p=>[growth[p]?.delta,growth[p]?.start]),
+        trendBasis(v),v.fresh?v.recentCount:0,f(previous?.vph),previous?f(previous.hours*60):NA])
+    }
     const blob=new Blob([lines.map(line=>line.map(csvCell).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'})
     const anchor=document.createElement('a');anchor.href=URL.createObjectURL(blob)
     anchor.download='shortpa_timing_'+new Date(serverNow()*1000+32400000).toISOString().slice(0,10)+'.csv'

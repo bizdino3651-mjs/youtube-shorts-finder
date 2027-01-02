@@ -7,8 +7,10 @@ import os
 from pathlib import Path
 import runpy
 import secrets
+import sqlite3
 import sys
 import tempfile
+import time
 from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
@@ -134,6 +136,7 @@ class LoginFlowTest(unittest.TestCase):
         self.assertIn("timeline", decoded)
 
         plain = self.dispatch(dict(workspace, plain=True))
+        self.assertEqual(len(self.frames), 1)
         self.assertNotIn("packed", plain)
         self.assertEqual(plain["nonce"], opening["nonce"])
         self.assertEqual(plain["user"], decoded["user"])
@@ -154,6 +157,74 @@ class LoginFlowTest(unittest.TestCase):
         self.assertTrue(opening["opening"] and opening["feedback"]["ok"])
         self.st.session_state.shortpa_session["until"] = 0
         self.assert_guest(self.dispatch(dict(op="workspace", nonce=opening["nonce"])))
+
+    def test_member_ticket_rotation_access_recheck_and_logout(self):
+        self.assert_guest(self.guest)
+        name = "qa_" + secrets.token_hex(5)
+        opening = self.dispatch(dict(op="register", nonce=self.guest["nonce"], name=name,
+                                     password=secrets.token_hex(16), ack=True, resume=True))
+        ticket = opening["ticket"]
+        self.assertNotIn(name, ticket)
+        original = self.st.session_state.shortpa_session
+        self.assertNotIn(ticket, str(self.app["tickets"].entries))
+        self.st.session_state = Session()
+        guest = self.dispatch()
+        self.assert_guest(guest)
+        resume = dict(op="resume", ticket=ticket, nonce=guest["nonce"])
+        ack = self.dispatch(resume)
+        self.assertNotEqual(ticket, ack["ticket"])
+        self.assertNotIn("rows", ack)
+        self.assertEqual(self.st.session_state.shortpa_session["until"], original["until"])
+        store = self.app["searches"].store
+        with store._db(True) as db:
+            db.execute("UPDATE members SET state='suspended' WHERE name=?", (name,))
+        reply = self.dispatch(dict(op="workspace", nonce=ack["nonce"]))
+        self.assertFalse(reply["active"])
+        self.assertEqual(reply["user"]["state"], "suspended")
+        self.assertNotIn("pulse_stamp", reply)
+        self.assert_guest(self.dispatch(dict(op="logout", nonce=reply["nonce"])))
+        for old in (ticket, ack["ticket"], "forged"):
+            self.st.session_state = Session()
+            guest = self.dispatch()
+            rejected = self.dispatch(dict(resume, nonce=guest["nonce"], ticket=old))
+            self.assert_guest(rejected)
+            self.assertFalse(rejected["feedback"]["ok"])
+
+    def test_no_owner_ticket_or_extension_past_idle_and_absolute_limits(self):
+        tickets = self.app["tickets"]
+        now = int(time.time())
+        self.assertIsNone(tickets.issue(dict(owner=b"x", owner_until=now+100)))
+        self.assertIsNone(tickets.issue(dict(name="a", until=now-1)))
+        for duration, delay in [(60, 61), (28800, 1801)]:
+            with patch("time.time", return_value=now):
+                token = tickets.issue(dict(name="a", until=now+duration))
+            with patch("time.time", return_value=now+delay):
+                self.assertIsNone(tickets.recover(token))
+
+    def test_workspace_failure_reuses_login_and_light_mode_keeps_timing(self):
+        name = "qa_" + secrets.token_hex(5)
+        opening = self.dispatch(dict(op="register", name=name, nonce=self.guest["nonce"],
+                                     password=secrets.token_hex(16), compact=True, ack=True))
+        request = dict(op="workspace", nonce=opening["nonce"])
+        for code, target, problem in [
+            ("database", "membership.Store.member_status", sqlite3.OperationalError("locked")),
+            ("catalog", "shortdata.files_for", OSError("private path")),
+            ("analysis", "momentum.merge_pulse", ValueError("bad reading")),
+        ]:
+            with patch(target, side_effect=problem):
+                self.assertEqual(self.dispatch(request), dict(workspaceError=code, nonce=opening["nonce"]))
+            self.assertEqual(self.st.session_state.shortpa_session["name"], name)
+        light = self.dispatch(dict(request, light=True))
+        full = self.dispatch(request)
+        self.assertLess(len(light["packed"]), len(full["packed"]))
+        def unpack(e):
+            return json.loads(gzip.decompress(base64.b64decode(e["packed"])))
+        reduced, normal = unpack(light), unpack(full)
+        self.assertTrue(reduced["light"])
+        self.assertFalse(reduced["channel_charts"])
+        self.assertTrue(normal["channel_charts"])
+        for key in ("user", "rows", "timeline", "video_formats", "channel_map"):
+            self.assertEqual(reduced[key], normal[key])
 
     def test_optional_recommendations_do_not_block(self):
         # Hold the worker before it starts. The UI must receive a pending

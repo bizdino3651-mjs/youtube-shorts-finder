@@ -70,7 +70,7 @@ const SPStudio = (() => {
       ['가장 최근 쇼츠',num(latest.a.v)+'회',gain!=null?`비슷한 시점 ${latest.v.matched.length}편 평균의 ${dec(gain)}배`:'비슷한 시점의 비교 기록 부족'],
       ['하루 증가 1위',best&&best.growth.day.delta>0?plus(best.growth.day.delta):'상승 기록 없음',best&&best.growth.day.delta>0?title(best.a):'수집한 쇼츠 기준']
     ])+`<div class="st-split">${slotsCard(own)}<section class="st-panel st-tip"><small>다음 영상 제안</small>
-     <h2>${next?'후속편을 준비해 보세요':'후속편 추천은 보류 중이에요'}</h2>
+     <h2>${next?.v.provisional?'잠정 후보예요. 다음 관측을 확인하세요':next?'후속편을 준비해 보세요':'후속편 추천은 보류 중이에요'}</h2>
      <p>${next?title(next.a):'최근 쇼츠의 상승세와 반응을 먼저 확인하세요. 24시간 추적을 켜 두면 다음 판단에 필요한 기록을 모을 수 있어요.'}</p>
      ${next?`<p>${esc(next.v.reason)}</p>`:''}<button class="act" onclick="analyze(${(next||latest).a.i})">${next?'추천 근거 확인':'최근 영상 분석'} ${icon(12)}</button></section></div>
      <section class="st-panel"><div class="st-line"><h2>최근 쇼츠</h2><small>게시일순 · 오른쪽은 하루 동안의 변화</small></div>
@@ -228,7 +228,7 @@ const SPStudio = (() => {
       if(hot&&(channel||saved))add('급상승','하루 '+plus(growth.day.delta),date)
       if(rising&&(channel||saved))add('급상승','속도 '+dec(rising.ratio)+'배','r'+date)
       if(phrase&&(hot||rising))add('키워드','키워드 상승 · '+phrase,'k'+date)
-      if((channel||saved)&&v.flag==='투입적기')add('후속편','후속편 추천','f'+date)
+      if((channel||saved)&&v.flag==='투입적기')add('후속편',v.provisional?'후속편 잠정 후보':'후속편 추천','f'+date)
       if(tokens.length)items.push({x,clues,tokens,unread:tokens.filter(t=>!seen.has(t))})
     }
     return items.sort((a,b)=>Number(!!b.unread.length)-Number(!!a.unread.length)||b.x.a.last.localeCompare(a.x.a.last)||recent(a.x,b.x))
